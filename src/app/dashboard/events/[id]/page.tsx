@@ -1,0 +1,176 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { env } from "@/lib/env";
+import { formatEventDate, formatNaira, formatPhone } from "@/lib/format";
+import { getWorkspace } from "@/lib/workspace";
+import { setEventStatus } from "./actions";
+import { ShareBox } from "./ShareBox";
+
+export const metadata: Metadata = { title: "Event" };
+
+type Guest = {
+  id: string;
+  full_name: string;
+  phone: string;
+  email: string | null;
+  answers: Record<string, string>;
+  status: "pending" | "confirmed" | "cancelled";
+  amount_kobo: number;
+  fee_kobo: number;
+  created_at: string;
+  ticket_types: { name: string } | null;
+  tickets: { code: string; checked_in_at: string | null } | null;
+};
+
+export default async function EventPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ created?: string }>;
+}) {
+  const [{ id }, { created }] = await Promise.all([params, searchParams]);
+  const { supabase, canManage } = await getWorkspace();
+
+  const { data: event } = await supabase
+    .from("events")
+    .select("id, title, slug, status, starts_at, venue_name, city, capacity, fee_mode, ticket_types(id, name, price_kobo, quantity)")
+    .eq("id", id)
+    .single();
+  if (!event) notFound();
+
+  const { data } = await supabase
+    .from("registrations")
+    .select("id, full_name, phone, email, answers, status, amount_kobo, fee_kobo, created_at, ticket_types(name), tickets(code, checked_in_at)")
+    .eq("event_id", id)
+    .neq("status", "cancelled")
+    .order("created_at", { ascending: false })
+    .limit(1000);
+  const guests = (data ?? []) as unknown as Guest[];
+
+  const confirmed = guests.filter((g) => g.status === "confirmed");
+  const checkedIn = confirmed.filter((g) => g.tickets?.checked_in_at).length;
+  const netKobo = confirmed.reduce((sum, g) => sum + g.amount_kobo - g.fee_kobo, 0);
+  const publicUrl = `${env.appUrl()}/e/${event.slug}`;
+  const bind = (status: "draft" | "published" | "cancelled") => setEventStatus.bind(null, event.id, status);
+
+  return (
+    <>
+      <Link href="/dashboard" className="text-sm text-muted hover:text-ink">← Your events</Link>
+      {created && (
+        <p className="mt-3 rounded-lg bg-brand-soft p-3 text-sm font-medium text-brand-dark">
+          Event created. {event.status === "published" ? "Share the link below to start taking RSVPs." : "Publish it when you're ready."}
+        </p>
+      )}
+
+      <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">{event.title}</h1>
+          <p className="text-sm text-muted">
+            {formatEventDate(event.starts_at)}
+            {event.venue_name && ` · ${event.venue_name}`}
+            {event.city && `, ${event.city}`}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/dashboard/events/${event.id}/checkin`} className="btn-primary">Check-in</Link>
+          <a href={`/dashboard/events/${event.id}/guests.csv`} className="btn-ghost">Export CSV</a>
+          {canManage && event.status !== "published" && event.status !== "cancelled" && (
+            <form action={bind("published")}><button className="btn-ghost">Publish</button></form>
+          )}
+          {canManage && event.status === "published" && (
+            <form action={bind("draft")}><button className="btn-ghost">Unpublish</button></form>
+          )}
+        </div>
+      </div>
+
+      {event.status === "published" ? (
+        <section className="card mt-6 p-4">
+          <p className="mb-2 text-sm font-medium">Registration link</p>
+          <ShareBox url={publicUrl} title={event.title} />
+        </section>
+      ) : (
+        <p className="mt-6 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          This event is <strong>{event.status}</strong>. Guests can&apos;t register until it&apos;s published.
+        </p>
+      )}
+
+      <section className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Stat label="Confirmed guests" value={`${confirmed.length}${event.capacity ? ` / ${event.capacity}` : ""}`} />
+        <Stat label="Checked in" value={`${checkedIn}`} hint={confirmed.length ? `${Math.round((checkedIn / confirmed.length) * 100)}% show-up` : undefined} />
+        <Stat label="Awaiting payment" value={`${guests.length - confirmed.length}`} />
+        <Stat label="Your earnings" value={formatNaira(netKobo)} hint="After booking fees" />
+      </section>
+
+      <section className="card mt-6 overflow-hidden">
+        <div className="flex items-center justify-between border-b border-line p-4">
+          <h2 className="font-semibold">Guests</h2>
+          <span className="text-sm text-muted">{guests.length} total</span>
+        </div>
+        {!guests.length ? (
+          <p className="p-8 text-center text-sm text-muted">No registrations yet. Share your link on WhatsApp to get started.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="bg-canvas text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="px-4 py-2.5">Guest</th>
+                  <th className="px-4 py-2.5">Ticket</th>
+                  <th className="px-4 py-2.5">Answers</th>
+                  <th className="px-4 py-2.5">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {guests.map((g) => (
+                  <tr key={g.id} className="align-top">
+                    <td className="px-4 py-3">
+                      <p className="font-medium">{g.full_name}</p>
+                      <a className="text-muted hover:text-brand" href={`tel:${g.phone}`}>{formatPhone(g.phone)}</a>
+                      {g.email && <p className="text-muted">{g.email}</p>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <p>{g.ticket_types?.name}</p>
+                      {g.tickets && <p className="font-mono text-xs text-muted">{g.tickets.code}</p>}
+                      {g.amount_kobo > 0 && <p className="text-muted">{formatNaira(g.amount_kobo)}</p>}
+                    </td>
+                    <td className="px-4 py-3 text-muted">
+                      {Object.entries(g.answers ?? {}).map(([q, a]) => (
+                        <p key={q}><span className="text-ink">{a}</span> <span className="text-xs">— {q}</span></p>
+                      ))}
+                    </td>
+                    <td className="px-4 py-3">
+                      {g.status === "pending" ? (
+                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">Payment pending</span>
+                      ) : g.tickets?.checked_in_at ? (
+                        <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-white">Checked in</span>
+                      ) : (
+                        <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-dark">Confirmed</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {canManage && event.status !== "cancelled" && (
+        <form action={bind("cancelled")} className="mt-8 text-right">
+          <button className="text-sm font-medium text-danger hover:underline">Cancel this event</button>
+        </form>
+      )}
+    </>
+  );
+}
+
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="card p-4">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
+      <p className="mt-1 text-2xl font-bold">{value}</p>
+      {hint && <p className="text-xs text-muted">{hint}</p>}
+    </div>
+  );
+}

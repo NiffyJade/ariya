@@ -1,0 +1,65 @@
+import { parsePhoneNumberFromString } from "libphonenumber-js";
+import { PLATFORM_FEE_CAP_KOBO, PLATFORM_FEE_PERCENT, TIMEZONE } from "@/lib/config";
+
+const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 });
+
+export function formatNaira(kobo: number) {
+  return naira.format(kobo / 100);
+}
+
+export function nairaToKobo(input: string | number) {
+  const value = typeof input === "number" ? input : Number(String(input).replace(/[₦,\s]/g, ""));
+  if (!Number.isFinite(value) || value < 0) return null;
+  return Math.round(value * 100);
+}
+
+export function platformFeeKobo(priceKobo: number) {
+  if (priceKobo <= 0) return 0;
+  return Math.min(Math.round((priceKobo * PLATFORM_FEE_PERCENT) / 100), PLATFORM_FEE_CAP_KOBO);
+}
+
+// Accepts 0803..., 803..., +234803..., 234803... and returns E.164, or null.
+export function normalizePhone(input: string) {
+  const parsed = parsePhoneNumberFromString(input.trim(), "NG");
+  return parsed?.isValid() ? parsed.number : null;
+}
+
+export function formatPhone(e164: string) {
+  return parsePhoneNumberFromString(e164)?.formatNational() ?? e164;
+}
+
+export function formatEventDate(iso: string, opts: Intl.DateTimeFormatOptions = {}) {
+  return new Intl.DateTimeFormat("en-NG", {
+    timeZone: TIMEZONE,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    ...opts,
+  }).format(new Date(iso));
+}
+
+// "2026-12-24T16:00" typed in Lagos time -> ISO string. Lagos is UTC+1 with no DST.
+export function lagosLocalToIso(local: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null;
+  const date = new Date(`${local}:00+01:00`);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+export function slugify(text: string) {
+  return text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/g, "");
+}
+
+export function whatsappShareUrl(text: string) {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}

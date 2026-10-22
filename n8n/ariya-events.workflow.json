@@ -1,0 +1,120 @@
+{
+  "name": "Ariya events",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ariya-events",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "a1f0c1de-0001-4d6e-9a31-6b1f2c3d4e01",
+      "name": "Ariya webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "ariya-events"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verifies the X-Ariya-Signature, drops duplicate deliveries, and turns each app\n// event into outgoing messages: one item per message, tagged with `channel`.\n// Needs NODE_FUNCTION_ALLOW_BUILTIN=crypto and N8N_BLOCK_ENV_ACCESS_IN_NODE=false.\nconst crypto = require('crypto');\nconst secret = $env.ARIYA_SIGNING_SECRET;\nconst fromEmail = $env.ARIYA_FROM_EMAIL || 'Ariya <tickets@example.com>';\nif (!secret) throw new Error('ARIYA_SIGNING_SECRET is not set');\n\nconst fmtDate = (iso) => new Date(iso).toLocaleString('en-NG', {\n  timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true\n});\nconst esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\n\nconst store = $getWorkflowStaticData('global');\nstore.seen = store.seen || [];\nconst out = [];\n\nfor (const item of $input.all()) {\n  const headers = item.json.headers || {};\n  const body = item.json.body;\n  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(body)).digest('hex');\n  const got = String(headers['x-ariya-signature'] || '');\n  if (got.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expected))) {\n    throw new Error('Invalid Ariya signature');\n  }\n\n  // Static data is only saved when the execution succeeds, so a failed send is retried\n  if (store.seen.includes(body.id)) continue;\n  store.seen.push(body.id);\n  if (store.seen.length > 2000) store.seen = store.seen.slice(-1000);\n\n  const d = body.data;\n  if (body.type === 'registration.confirmed') {\n    const ticketUrl = `${body.app_url}/t/${d.ticket.token}`;\n    const where = [d.event.venue_name, d.event.city].filter(Boolean).join(', ');\n    const when = fmtDate(d.event.starts_at);\n    out.push({ json: {\n      channel: 'sms',\n      to: d.guest.phone.replace(/^\\+/, ''),\n      text: `You're in for ${d.event.title}! ${when}${where ? ' at ' + where : ''}. Code ${d.ticket.code}. Ticket: ${ticketUrl}`\n    } });\n    if (d.guest.email) {\n      out.push({ json: {\n        channel: 'email',\n        from: fromEmail,\n        to: d.guest.email,\n        subject: `Your ticket: ${d.event.title}`,\n        html: `<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:auto\"><h2 style=\"color:#0b7a4b\">You're in, ${esc(d.guest.name.split(' ')[0])}!</h2><p><strong>${esc(d.event.title)}</strong><br>${esc(when)}${where ? '<br>' + esc(where) : ''}</p><p>Your ticket code is <strong style=\"font-family:monospace;font-size:18px\">${esc(d.ticket.code)}</strong>.</p><p><a href=\"${ticketUrl}\" style=\"display:inline-block;background:#0b7a4b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold\">Open my ticket</a></p><p style=\"color:#5d6b63;font-size:13px\">Show the QR code at the gate. Sent on behalf of ${esc(d.organizer.name)}.</p></div>`\n      } });\n    }\n  } else if (body.type === 'event.published') {\n    const eventUrl = `${body.app_url}/e/${d.event.slug}`;\n    const wa = 'https://wa.me/?text=' + encodeURIComponent(`You're invited to ${d.event.title}! RSVP here: ${eventUrl}`);\n    out.push({ json: {\n      channel: 'email',\n      from: fromEmail,\n      to: d.organizer.email,\n      subject: `${d.event.title} is live`,\n      html: `<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:auto\"><h2>Your event is live</h2><p><strong>${esc(d.event.title)}</strong> is ready for RSVPs.</p><p>Registration link: <a href=\"${eventUrl}\">${eventUrl}</a></p><p><a href=\"${wa}\" style=\"display:inline-block;background:#25d366;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold\">Share on WhatsApp</a></p></div>`\n    } });\n  }\n}\n\n// Always return something so the webhook responds 200 for ignored/duplicate events\nreturn out.length ? out : [{ json: { channel: 'none' } }];"
+      },
+      "id": "a1f0c1de-0002-4d6e-9a31-6b1f2c3d4e02",
+      "name": "Verify & build messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.channel }}",
+                    "rightValue": "email",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "email"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.channel }}",
+                    "rightValue": "sms",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "sms"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1f0c1de-0003-4d6e-9a31-6b1f2c3d4e03",
+      "name": "Route by channel",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [480, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $json.from, to: [$json.to], subject: $json.subject, html: $json.html }) }}",
+        "options": {}
+      },
+      "id": "a1f0c1de-0004-4d6e-9a31-6b1f2c3d4e04",
+      "name": "Send email (Resend)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, -100],
+      "credentials": {
+        "httpHeaderAuth": { "id": "", "name": "Resend API key" }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.ng.termii.com/api/sms/send",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ to: $json.to, from: $env.TERMII_SENDER_ID, sms: $json.text, type: 'plain', channel: 'dnd', api_key: $env.TERMII_API_KEY }) }}",
+        "options": {}
+      },
+      "id": "a1f0c1de-0005-4d6e-9a31-6b1f2c3d4e05",
+      "name": "Send SMS (Termii)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 100]
+    }
+  ],
+  "connections": {
+    "Ariya webhook": { "main": [[{ "node": "Verify & build messages", "type": "main", "index": 0 }]] },
+    "Verify & build messages": { "main": [[{ "node": "Route by channel", "type": "main", "index": 0 }]] },
+    "Route by channel": {
+      "main": [
+        [{ "node": "Send email (Resend)", "type": "main", "index": 0 }],
+        [{ "node": "Send SMS (Termii)", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "active": false
+}
