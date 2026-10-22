@@ -69,6 +69,28 @@ export async function verifyByReference(txRef: string) {
   return body.data;
 }
 
+export type Bank = { code: string; name: string };
+
+// Nigerian banks and fintechs that accept transfers. Cached for a day.
+export async function listBanks(): Promise<Bank[]> {
+  const res = await fetch(`${API}/banks/NG`, {
+    headers: { Authorization: `Bearer ${env.flutterwaveSecretKey()}` },
+    next: { revalidate: 86_400 },
+  });
+  const body = (await res.json().catch(() => null)) as FlwResponse<{ code: string; name: string }[]> | null;
+  if (!res.ok || body?.status !== "success") throw new Error(`Flutterwave /banks failed: ${body?.message ?? res.status}`);
+  return body.data.map((b) => ({ code: b.code, name: b.name.trim() })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Returns the registered account name, so payouts go to the account the organizer expects.
+export async function resolveAccount(accountNumber: string, bankCode: string) {
+  const body = await flw<{ account_number: string; account_name: string }>("/accounts/resolve", {
+    method: "POST",
+    body: JSON.stringify({ account_number: accountNumber, account_bank: bankCode }),
+  });
+  return body.data.account_name;
+}
+
 export function isPaid(tx: FlwTransaction) {
   return tx.status === "successful" && tx.currency === "NGN";
 }

@@ -20,6 +20,19 @@ export const EVENT_KINDS = [
 
 export type EventKind = (typeof EVENT_KINDS)[number]["value"];
 
+// Messaging credits: 1 credit = ₦1. Per-message costs are enforced in SQL
+// (blast_unit_cost); these are for display.
+export const SMS_CREDITS_PER_SEGMENT = 5;
+export const EMAIL_CREDITS = 1;
+export const CREDIT_PACKS = [
+  { id: "starter", credits: 1_000, priceKobo: 100_000 },
+  { id: "standard", credits: 5_000, priceKobo: 500_000 },
+  { id: "bulk", credits: 22_000, priceKobo: 2_000_000 }, // 10% bonus
+] as const;
+export type CreditPackId = (typeof CREDIT_PACKS)[number]["id"];
+
+export const MIN_PAYOUT_KOBO = 100_000; // ₦1,000; also enforced in request_payout
+
 // Logistics questions organizers can switch on with one tap
 export const PRESET_QUESTIONS = [
   { key: "transport", label: "Will you need transport to the venue?", kind: "select", options: ["Yes", "No"] },

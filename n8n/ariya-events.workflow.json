@@ -12,18 +12,24 @@
       "name": "Ariya webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [0, 0],
+      "position": [
+        0,
+        0
+      ],
       "webhookId": "ariya-events"
     },
     {
       "parameters": {
-        "jsCode": "// Verifies the X-Ariya-Signature, drops duplicate deliveries, and turns each app\n// event into outgoing messages: one item per message, tagged with `channel`.\n// Needs NODE_FUNCTION_ALLOW_BUILTIN=crypto and N8N_BLOCK_ENV_ACCESS_IN_NODE=false.\nconst crypto = require('crypto');\nconst secret = $env.ARIYA_SIGNING_SECRET;\nconst fromEmail = $env.ARIYA_FROM_EMAIL || 'Ariya <tickets@example.com>';\nif (!secret) throw new Error('ARIYA_SIGNING_SECRET is not set');\n\nconst fmtDate = (iso) => new Date(iso).toLocaleString('en-NG', {\n  timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true\n});\nconst esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\n\nconst store = $getWorkflowStaticData('global');\nstore.seen = store.seen || [];\nconst out = [];\n\nfor (const item of $input.all()) {\n  const headers = item.json.headers || {};\n  const body = item.json.body;\n  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(body)).digest('hex');\n  const got = String(headers['x-ariya-signature'] || '');\n  if (got.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expected))) {\n    throw new Error('Invalid Ariya signature');\n  }\n\n  // Static data is only saved when the execution succeeds, so a failed send is retried\n  if (store.seen.includes(body.id)) continue;\n  store.seen.push(body.id);\n  if (store.seen.length > 2000) store.seen = store.seen.slice(-1000);\n\n  const d = body.data;\n  if (body.type === 'registration.confirmed') {\n    const ticketUrl = `${body.app_url}/t/${d.ticket.token}`;\n    const where = [d.event.venue_name, d.event.city].filter(Boolean).join(', ');\n    const when = fmtDate(d.event.starts_at);\n    out.push({ json: {\n      channel: 'sms',\n      to: d.guest.phone.replace(/^\\+/, ''),\n      text: `You're in for ${d.event.title}! ${when}${where ? ' at ' + where : ''}. Code ${d.ticket.code}. Ticket: ${ticketUrl}`\n    } });\n    if (d.guest.email) {\n      out.push({ json: {\n        channel: 'email',\n        from: fromEmail,\n        to: d.guest.email,\n        subject: `Your ticket: ${d.event.title}`,\n        html: `<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:auto\"><h2 style=\"color:#0b7a4b\">You're in, ${esc(d.guest.name.split(' ')[0])}!</h2><p><strong>${esc(d.event.title)}</strong><br>${esc(when)}${where ? '<br>' + esc(where) : ''}</p><p>Your ticket code is <strong style=\"font-family:monospace;font-size:18px\">${esc(d.ticket.code)}</strong>.</p><p><a href=\"${ticketUrl}\" style=\"display:inline-block;background:#0b7a4b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold\">Open my ticket</a></p><p style=\"color:#5d6b63;font-size:13px\">Show the QR code at the gate. Sent on behalf of ${esc(d.organizer.name)}.</p></div>`\n      } });\n    }\n  } else if (body.type === 'event.published') {\n    const eventUrl = `${body.app_url}/e/${d.event.slug}`;\n    const wa = 'https://wa.me/?text=' + encodeURIComponent(`You're invited to ${d.event.title}! RSVP here: ${eventUrl}`);\n    out.push({ json: {\n      channel: 'email',\n      from: fromEmail,\n      to: d.organizer.email,\n      subject: `${d.event.title} is live`,\n      html: `<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:auto\"><h2>Your event is live</h2><p><strong>${esc(d.event.title)}</strong> is ready for RSVPs.</p><p>Registration link: <a href=\"${eventUrl}\">${eventUrl}</a></p><p><a href=\"${wa}\" style=\"display:inline-block;background:#25d366;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold\">Share on WhatsApp</a></p></div>`\n    } });\n  }\n}\n\n// Always return something so the webhook responds 200 for ignored/duplicate events\nreturn out.length ? out : [{ json: { channel: 'none' } }];"
+        "jsCode": "// n8n Code node: \"Verify & build messages\". Edit this file, then run `npm run build:n8n`\n// to embed it into ariya-events.workflow.json.\n//\n// Verifies the X-Ariya-Signature, drops duplicate deliveries, and turns each app event\n// into outgoing messages: one item per message, tagged with `channel` (sms | email).\n// Needs NODE_FUNCTION_ALLOW_BUILTIN=crypto and N8N_BLOCK_ENV_ACCESS_IN_NODE=false.\nconst crypto = require('crypto');\nconst secret = $env.ARIYA_SIGNING_SECRET;\nconst fromEmail = $env.ARIYA_FROM_EMAIL || 'Ariya <tickets@example.com>';\nconst opsEmail = $env.ARIYA_OPS_EMAIL || '';\nif (!secret) throw new Error('ARIYA_SIGNING_SECRET is not set');\n\nconst fmtDate = (iso) => new Date(iso).toLocaleString('en-NG', {\n  timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true,\n});\nconst naira = (kobo) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(kobo / 100);\nconst esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\nconst firstName = (name) => String(name || '').trim().split(/\\s+/)[0] || 'there';\nconst smsTo = (e164) => String(e164).replace(/^\\+/, '');\nconst button = (href, label, color = '#0b7a4b') =>\n  `<p><a href=\"${href}\" style=\"display:inline-block;background:${color};color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold\">${esc(label)}</a></p>`;\nconst wrap = (inner, footer) =>\n  `<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#17201b\">${inner}${footer ? `<p style=\"color:#5d6b63;font-size:13px\">${footer}</p>` : ''}</div>`;\nconst where = (ev) => [ev.venue_name, ev.city].filter(Boolean).join(', ');\nconst REMINDER_WORDS = { '7d': 'next week', '1d': 'tomorrow', '2h': 'in 2 hours' };\n\nconst store = $getWorkflowStaticData('global');\nstore.seen = store.seen || [];\nconst out = [];\nconst sms = (to, text) => out.push({ json: { channel: 'sms', to: smsTo(to), text } });\nconst email = (to, subject, html) => to && out.push({ json: { channel: 'email', from: fromEmail, to, subject, html } });\n\nfor (const item of $input.all()) {\n  const headers = item.json.headers || {};\n  const body = item.json.body;\n  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(body)).digest('hex');\n  const got = String(headers['x-ariya-signature'] || '');\n  if (got.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expected))) {\n    throw new Error('Invalid Ariya signature');\n  }\n\n  // Static data is only saved when the execution succeeds, so a failed send is retried\n  if (store.seen.includes(body.id)) continue;\n  store.seen.push(body.id);\n  if (store.seen.length > 5000) store.seen = store.seen.slice(-2500);\n\n  const d = body.data;\n  const app = body.app_url;\n\n  switch (body.type) {\n    case 'registration.confirmed': {\n      const ticketUrl = `${app}/t/${d.ticket.token}`;\n      const place = where(d.event);\n      const when = fmtDate(d.event.starts_at);\n      sms(d.guest.phone, `You're in for ${d.event.title}! ${when}${place ? ' at ' + place : ''}. Code ${d.ticket.code}. Ticket: ${ticketUrl}`);\n      email(d.guest.email, `Your ticket: ${d.event.title}`, wrap(\n        `<h2 style=\"color:#0b7a4b\">You're in, ${esc(firstName(d.guest.name))}!</h2>` +\n        `<p><strong>${esc(d.event.title)}</strong><br>${esc(when)}${place ? '<br>' + esc(place) : ''}</p>` +\n        `<p>Your ticket code is <strong style=\"font-family:monospace;font-size:18px\">${esc(d.ticket.code)}</strong>.</p>` +\n        button(ticketUrl, 'Open my ticket'),\n        `Show the QR code at the gate. Sent on behalf of ${esc(d.organizer.name)}.`,\n      ));\n      break;\n    }\n\n    case 'event.reminder': {\n      const ticketUrl = `${app}/t/${d.ticket.token}`;\n      const place = where(d.event);\n      const soon = REMINDER_WORDS[d.reminder] || 'soon';\n      const when = fmtDate(d.event.starts_at);\n      sms(d.guest.phone, `Reminder: ${d.event.title} is ${soon} - ${when}${place ? ', ' + place : ''}. Your code ${d.ticket.code}. Ticket: ${ticketUrl}`);\n      email(d.guest.email, `${d.event.title} is ${soon}`, wrap(\n        `<h2>See you ${esc(soon)}, ${esc(firstName(d.guest.name))}</h2>` +\n        `<p><strong>${esc(d.event.title)}</strong><br>${esc(when)}${place ? '<br>' + esc(place) : ''}</p>` +\n        `<p>Your ticket code: <strong style=\"font-family:monospace\">${esc(d.ticket.code)}</strong></p>` +\n        button(ticketUrl, 'Open my ticket') +\n        (d.event.venue_address ? `<p><a href=\"https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([d.event.venue_name, d.event.venue_address, d.event.city].filter(Boolean).join(', '))}\">Directions</a></p>` : ''),\n        `Sent on behalf of ${esc(d.organizer.name)}.`,\n      ));\n      break;\n    }\n\n    case 'payment.abandoned': {\n      const payUrl = `${app}/pay/${d.resume_token}`;\n      sms(d.guest.phone, `Hi ${firstName(d.guest.name)}, your ${d.ticket.type} ticket for ${d.event.title} isn't paid yet. Finish here: ${payUrl}`);\n      email(d.guest.email, `Finish getting your ticket for ${d.event.title}`, wrap(\n        `<h2>Your spot is waiting, ${esc(firstName(d.guest.name))}</h2>` +\n        `<p>You started buying a <strong>${esc(d.ticket.type)}</strong> ticket (${esc(naira(d.ticket.amount_kobo))}) for <strong>${esc(d.event.title)}</strong> but the payment didn't complete.</p>` +\n        button(payUrl, 'Complete payment'),\n        'If you already paid, ignore this message - your ticket will arrive shortly.',\n      ));\n      break;\n    }\n\n    case 'blast.message': {\n      if (d.channel === 'sms') {\n        sms(d.to, d.text);\n      } else {\n        email(d.to, d.subject || d.event.title, wrap(\n          `<div style=\"white-space:pre-line;line-height:1.5\">${esc(d.text)}</div>`,\n          `Sent by ${esc(d.organizer.name)} about ${esc(d.event.title)}.`,\n        ));\n      }\n      break;\n    }\n\n    case 'payout.requested': {\n      const p = d.payout;\n      email(opsEmail, `Payout request: ${naira(p.amount_kobo)} for ${d.organizer.name}`, wrap(\n        `<h2>New payout request</h2>` +\n        `<p><strong>${esc(naira(p.amount_kobo))}</strong> to ${esc(p.account_name)}<br>${esc(p.bank_name)} · ${esc(p.account_number)}</p>` +\n        `<p>Workspace: ${esc(d.organizer.name)} (${esc(d.organizer.email)})<br>Payout ID: <code>${esc(p.id)}</code></p>` +\n        `<p>Send the transfer, then set this payout's status to <strong>paid</strong> (or <strong>rejected</strong> with a note) in the Supabase payouts table. The organizer is emailed automatically.</p>`,\n      ));\n      break;\n    }\n\n    case 'payout.updated': {\n      const p = d.payout;\n      if (p.status === 'paid') {\n        email(d.organizer.email, `Payout sent: ${naira(p.amount_kobo)}`, wrap(\n          `<h2>Your payout is on its way</h2><p>We've sent <strong>${esc(naira(p.amount_kobo))}</strong> to ${esc(p.account_name)} (${esc(p.bank_name)} ····${esc(String(p.account_number).slice(-4))}).</p>`,\n        ));\n      } else if (p.status === 'rejected') {\n        email(d.organizer.email, `Payout of ${naira(p.amount_kobo)} needs attention`, wrap(\n          `<h2>We couldn't complete your payout</h2><p>${esc(p.note || 'Please check your bank details and try again.')}</p><p>The amount is back in your available balance.</p>`,\n        ));\n      }\n      break;\n    }\n\n    case 'event.published': {\n      const eventUrl = `${app}/e/${d.event.slug}`;\n      const wa = 'https://wa.me/?text=' + encodeURIComponent(`You're invited to ${d.event.title}! RSVP here: ${eventUrl}`);\n      email(d.organizer.email, `${d.event.title} is live`, wrap(\n        `<h2>Your event is live</h2><p><strong>${esc(d.event.title)}</strong> is ready for RSVPs.</p>` +\n        `<p>Registration link: <a href=\"${eventUrl}\">${eventUrl}</a></p>` +\n        button(wa, 'Share on WhatsApp', '#25d366'),\n      ));\n      break;\n    }\n  }\n}\n\n// Always return something so the webhook responds 200 for ignored/duplicate events\nreturn out.length ? out : [{ json: { channel: 'none' } }];\n"
       },
       "id": "a1f0c1de-0002-4d6e-9a31-6b1f2c3d4e02",
       "name": "Verify & build messages",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [240, 0]
+      "position": [
+        240,
+        0
+      ]
     },
     {
       "parameters": {
@@ -31,12 +37,19 @@
           "values": [
             {
               "conditions": {
-                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
                 "conditions": [
                   {
                     "leftValue": "={{ $json.channel }}",
                     "rightValue": "email",
-                    "operator": { "type": "string", "operation": "equals" }
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
                   }
                 ],
                 "combinator": "and"
@@ -46,12 +59,19 @@
             },
             {
               "conditions": {
-                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
                 "conditions": [
                   {
                     "leftValue": "={{ $json.channel }}",
                     "rightValue": "sms",
-                    "operator": { "type": "string", "operation": "equals" }
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
                   }
                 ],
                 "combinator": "and"
@@ -67,7 +87,10 @@
       "name": "Route by channel",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
-      "position": [480, 0]
+      "position": [
+        480,
+        0
+      ]
     },
     {
       "parameters": {
@@ -84,9 +107,15 @@
       "name": "Send email (Resend)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [720, -100],
+      "position": [
+        720,
+        -100
+      ],
       "credentials": {
-        "httpHeaderAuth": { "id": "", "name": "Resend API key" }
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Resend API key"
+        }
       }
     },
     {
@@ -102,19 +131,56 @@
       "name": "Send SMS (Termii)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [720, 100]
+      "position": [
+        720,
+        100
+      ]
     }
   ],
   "connections": {
-    "Ariya webhook": { "main": [[{ "node": "Verify & build messages", "type": "main", "index": 0 }]] },
-    "Verify & build messages": { "main": [[{ "node": "Route by channel", "type": "main", "index": 0 }]] },
+    "Ariya webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify & build messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify & build messages": {
+      "main": [
+        [
+          {
+            "node": "Route by channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Route by channel": {
       "main": [
-        [{ "node": "Send email (Resend)", "type": "main", "index": 0 }],
-        [{ "node": "Send SMS (Termii)", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Send email (Resend)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send SMS (Termii)",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1"
+  },
   "active": false
 }

@@ -100,10 +100,30 @@ export async function registerGuest(eventId: string, form: FormData): Promise<Re
     return { ok: true, kind: "ticket", token: result.ticket_token };
   }
 
-  const txRef = `ARY-${result.registration_id.slice(0, 8)}-${randomBytes(4).toString("hex")}`;
+  return startTicketCheckout({
+    registrationId: result.registration_id,
+    amountKobo: total,
+    guest: { name: input.fullName, email: input.email, phone },
+    eventId: event.id,
+    eventTitle: event.title,
+    ticketName: ticketType.name,
+  });
+}
+
+// One payments row per checkout attempt; a resumed checkout gets a fresh tx_ref.
+async function startTicketCheckout(input: {
+  registrationId: string;
+  amountKobo: number;
+  guest: { name: string; email: string; phone: string };
+  eventId: string;
+  eventTitle: string;
+  ticketName: string;
+}): Promise<RegisterResult> {
+  const admin = createAdminClient();
+  const txRef = `ARY-${input.registrationId.slice(0, 8)}-${randomBytes(4).toString("hex")}`;
   const { error: payErr } = await admin
     .from("payments")
-    .insert({ registration_id: result.registration_id, tx_ref: txRef, amount_kobo: total });
+    .insert({ registration_id: input.registrationId, tx_ref: txRef, amount_kobo: input.amountKobo });
   if (payErr) {
     console.error("payment insert failed", payErr);
     return { ok: false, error: "Could not start payment. Please try again." };
@@ -112,12 +132,12 @@ export async function registerGuest(eventId: string, form: FormData): Promise<Re
   try {
     const url = await createPaymentLink({
       txRef,
-      amountKobo: total,
+      amountKobo: input.amountKobo,
       redirectUrl: `${env.appUrl()}/api/payments/flutterwave/callback`,
-      customer: { name: input.fullName, email: input.email, phone },
-      title: event.title,
-      description: `${ticketType.name} ticket`,
-      meta: { registration_id: result.registration_id, event_id: event.id },
+      customer: input.guest,
+      title: input.eventTitle,
+      description: `${input.ticketName} ticket`,
+      meta: { registration_id: input.registrationId, event_id: input.eventId },
     });
     return { ok: true, kind: "checkout", url };
   } catch (err) {
@@ -126,8 +146,111 @@ export async function registerGuest(eventId: string, form: FormData): Promise<Re
   }
 }
 
+export type ResumableCheckout = {
+  registrationId: string;
+  status: "pending" | "confirmed" | "cancelled";
+  guestName: string;
+  amountKobo: number;
+  ticketName: string;
+  ticketToken: string | null;
+  event: { id: string; slug: string; title: string; starts_at: string; status: string; capacity: number | null };
+};
+
+export async function getResumableCheckout(resumeToken: string): Promise<ResumableCheckout | null> {
+  if (!/^[a-f0-9]{36}$/.test(resumeToken)) return null;
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("registrations")
+    .select("id, status, full_name, amount_kobo, ticket_types(name), tickets(token), events(id, slug, title, starts_at, status, capacity)")
+    .eq("resume_token", resumeToken)
+    .maybeSingle();
+  if (!data) return null;
+  const row = data as unknown as {
+    id: string;
+    status: ResumableCheckout["status"];
+    full_name: string;
+    amount_kobo: number;
+    ticket_types: { name: string } | null;
+    tickets: { token: string } | null;
+    events: ResumableCheckout["event"];
+  };
+  return {
+    registrationId: row.id,
+    status: row.status,
+    guestName: row.full_name,
+    amountKobo: row.amount_kobo,
+    ticketName: row.ticket_types?.name ?? "Ticket",
+    ticketToken: row.tickets?.token ?? null,
+    event: row.events,
+  };
+}
+
+// From a payment.abandoned nudge: restart checkout for the same registration.
+export async function resumeCheckout(resumeToken: string): Promise<RegisterResult> {
+  const checkout = await getResumableCheckout(resumeToken);
+  if (!checkout) return { ok: false, error: "This payment link is no longer valid." };
+  if (checkout.status === "confirmed" && checkout.ticketToken) return { ok: true, kind: "ticket", token: checkout.ticketToken };
+  if (checkout.status !== "pending") return { ok: false, error: "This registration was cancelled." };
+  if (checkout.event.status !== "published" || new Date(checkout.event.starts_at) < new Date()) {
+    return { ok: false, error: "Registration for this event is closed." };
+  }
+
+  const admin = createAdminClient();
+  // The 30-minute seat hold has expired, so check capacity again
+  if (checkout.event.capacity !== null) {
+    const { data: taken } = await admin.rpc("seats_taken", { p_event: checkout.event.id });
+    if ((taken as number) >= checkout.event.capacity) return { ok: false, error: "Sorry, this event sold out while you were away." };
+  }
+  const { data: reg } = await admin
+    .from("registrations")
+    .select("full_name, email, phone")
+    .eq("id", checkout.registrationId)
+    .single();
+  if (!reg?.email) return { ok: false, error: "This payment link is no longer valid." };
+
+  // Pull the hold forward so the seat is reserved while they pay
+  await admin.from("registrations").update({ created_at: new Date().toISOString() }).eq("id", checkout.registrationId);
+  return startTicketCheckout({
+    registrationId: checkout.registrationId,
+    amountKobo: checkout.amountKobo,
+    guest: { name: reg.full_name, email: reg.email, phone: reg.phone },
+    eventId: checkout.event.id,
+    eventTitle: checkout.event.title,
+    ticketName: checkout.ticketName,
+  });
+}
+
+// Messaging credits for a workspace, paid through the same hosted checkout.
+export async function startCreditsCheckout(input: {
+  orgId: string;
+  credits: number;
+  priceKobo: number;
+  customer: { name: string; email: string };
+}) {
+  const admin = createAdminClient();
+  const txRef = `ARY-CR-${input.orgId.slice(0, 8)}-${randomBytes(4).toString("hex")}`;
+  const { error } = await admin
+    .from("payments")
+    .insert({ org_id: input.orgId, purpose: "credits", credits: input.credits, tx_ref: txRef, amount_kobo: input.priceKobo });
+  if (error) throw error;
+  return createPaymentLink({
+    txRef,
+    amountKobo: input.priceKobo,
+    redirectUrl: `${env.appUrl()}/api/payments/flutterwave/callback`,
+    customer: { ...input.customer, phone: "" },
+    title: "Messaging credits",
+    description: `${input.credits.toLocaleString("en-NG")} credits`,
+    meta: { org_id: input.orgId, purpose: "credits" },
+  });
+}
+
+export type Settlement =
+  | { paid: false; status: string; purpose: "ticket" | "credits" }
+  | { paid: true; purpose: "ticket"; token: string }
+  | { paid: true; purpose: "credits"; balance: number };
+
 // Called from the payment redirect and from the webhook. Safe to call repeatedly.
-export async function settlePayment(ref: { transactionId?: string; txRef?: string }) {
+export async function settlePayment(ref: { transactionId?: string; txRef?: string }): Promise<Settlement> {
   let tx: FlwTransaction;
   if (ref.transactionId) tx = await verifyTransaction(ref.transactionId);
   else if (ref.txRef) tx = await verifyByReference(ref.txRef);
@@ -136,19 +259,24 @@ export async function settlePayment(ref: { transactionId?: string; txRef?: strin
   if (ref.txRef && tx.tx_ref !== ref.txRef) throw new Error("tx_ref mismatch");
 
   const admin = createAdminClient();
+  const { data: payment } = await admin.from("payments").select("purpose").eq("tx_ref", tx.tx_ref).maybeSingle();
+  if (!payment) throw new Error("PAYMENT_NOT_FOUND");
+  const purpose = payment.purpose as "ticket" | "credits";
+
   if (!isPaid(tx)) {
     if (tx.status === "failed") {
       await admin.from("payments").update({ status: "failed", raw: tx }).eq("tx_ref", tx.tx_ref).neq("status", "successful");
     }
-    return { paid: false as const, status: tx.status };
+    return { paid: false, status: tx.status, purpose };
   }
 
-  const { data: ticket, error } = await admin.rpc("record_successful_payment", {
-    p_tx_ref: tx.tx_ref,
-    p_provider_tx_id: String(tx.id),
-    p_amount_kobo: Math.round(tx.amount * 100),
-    p_raw: tx,
-  });
+  const args = { p_tx_ref: tx.tx_ref, p_provider_tx_id: String(tx.id), p_amount_kobo: Math.round(tx.amount * 100), p_raw: tx };
+  if (purpose === "credits") {
+    const { data, error } = await admin.rpc("record_credit_topup", args);
+    if (error) throw error;
+    return { paid: true, purpose, balance: data as number };
+  }
+  const { data: ticket, error } = await admin.rpc("record_successful_payment", args);
   if (error) throw error;
-  return { paid: true as const, token: (ticket as { token: string }).token };
+  return { paid: true, purpose, token: (ticket as { token: string }).token };
 }

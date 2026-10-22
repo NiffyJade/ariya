@@ -15,6 +15,14 @@ Next.js 16 on Vercel · Supabase (Postgres, Auth) · Flutterwave · n8n (email v
 - Organizer dashboard: guests, payment status, check-in rate, earnings, CSV export (Excel-safe)
 - n8n automation through a signed, retried event outbox
 
+## What's in Phase 2
+
+- Automatic reminders 1 week, 1 day and 2 hours before each event (SMS, plus email when the guest gave one); each window runs once per event
+- Abandoned-checkout nudges after 1 hour, with a private resume-payment link (`/pay/[token]`); guests who already have a ticket are skipped
+- Messaging credits (1 credit = ₦1) bought through Flutterwave; SMS is 5 credits per segment, email 1 credit. Diacritics (ẹ, ọ, ṣ…) switch SMS to unicode pricing
+- Message blasts per event: SMS or email to all confirmed guests, checked-in / not-checked-in, payment pending, a ticket type, or guests who gave a specific answer (e.g. "Transport = Yes"); `{name}` personalisation; live cost preview
+- Payouts: bank account verified by Flutterwave (the account name comes from the bank), earnings clear 24 hours after payment, owner-only withdrawals checked against the cleared balance in the database
+
 ## How it fits together
 
 ```
@@ -28,6 +36,8 @@ Flutterwave ◄────────┤  redirect + webhook both      ▼
                      │                               │
                      └──── signed POST (HMAC) ───────┴──► n8n ──► Resend (email)
                            now, plus cron retry                └─► Termii (SMS)
+
+Vercel Cron → /api/cron/tick → queue_due_reminders(), queue_payment_nudges(), flush outbox
 ```
 
 Rules that keep it correct:
@@ -38,23 +48,30 @@ Rules that keep it correct:
 
 ## Setup
 
-1. **Supabase**: create a project. Run `supabase/migrations/0001_init.sql` in the SQL editor (or `supabase db push`).
+1. **Supabase**: create a project. Run the files in `supabase/migrations/` in order in the SQL editor (or `supabase db push`).
    - Auth → URL configuration: set Site URL to your app URL and add `https://YOUR-APP/auth/callback` to redirect URLs.
    - Auth → SMTP: point at Resend so verification emails come from your domain.
 2. **Env**: copy `.env.example` to `.env.local` and fill it in.
 3. **Flutterwave**: Settings → Webhooks → URL `https://YOUR-APP/api/webhooks/flutterwave`, and set the secret hash to `FLW_WEBHOOK_HASH`. Use test keys until launch.
 4. **n8n**: import `n8n/ariya-events.workflow.json`.
-   - Set n8n env vars: `ARIYA_SIGNING_SECRET` (same as `N8N_SIGNING_SECRET`), `ARIYA_FROM_EMAIL`, `TERMII_API_KEY`, `TERMII_SENDER_ID`, `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`.
+   - Set n8n env vars: `ARIYA_SIGNING_SECRET` (same as `N8N_SIGNING_SECRET`), `ARIYA_FROM_EMAIL`, `ARIYA_OPS_EMAIL` (who processes payouts), `TERMII_API_KEY`, `TERMII_SENDER_ID`, `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`.
    - Create a Header Auth credential "Resend API key": `Authorization: Bearer re_...`.
    - Activate the workflow and put its production webhook URL in `N8N_WEBHOOK_URL`.
 5. **Run**: `npm install && npm run dev`.
-6. **Deploy**: Vercel. `vercel.json` runs the outbox retry every 5 minutes; that needs a Pro plan (Hobby only allows daily crons).
+6. **Deploy**: Vercel. `vercel.json` runs `/api/cron/tick` every 5 minutes (reminders, nudges, outbox retries); that needs a Pro plan, since Hobby only allows daily crons. On Hobby, point a free external pinger at it with `Authorization: Bearer $CRON_SECRET`.
+
+## Processing payouts (ops)
+
+1. n8n emails `ARIYA_OPS_EMAIL` on every `payout.requested`, with the amount and verified account.
+2. Send the transfer from the Flutterwave dashboard (or your bank).
+3. In Supabase → Table editor → `payouts`, set `status` to `paid` (or `rejected` with a `note`). A trigger stamps `processed_at` and n8n emails the organizer.
 
 ## Tests
 
 ```
-npm run test:db    # runs the migration on in-memory Postgres (PGlite) and tests 20 flows
-npm run test:n8n   # runs the n8n Code node against signed payloads
+npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 36 flows
+npm run test:n8n   # runs the n8n Code node against signed payloads for every event type
+npm run build:n8n  # after editing n8n/src/build-messages.js, embeds it into the workflow JSON
 npm run lint && npx tsc --noEmit && npm run build
 ```
 
@@ -64,9 +81,14 @@ npm run lint && npx tsc --noEmit && npm run build
 |---|---|---|
 | `registration.confirmed` | Free RSVP, or paid ticket after verified payment | `guest`, `ticket` (code, token), `event`, `organizer`, `answers` |
 | `event.published` | An event goes live | `event`, `organizer` |
+| `event.reminder` | 7d / 1d / 2h before start, per confirmed guest | same as `registration.confirmed`, plus `reminder` |
+| `payment.abandoned` | Checkout unpaid for 1h (once) | `guest`, `ticket` (type, amount), `event`, `resume_token` |
+| `blast.message` | Organizer sends a blast, per recipient | `channel`, `to`, `subject`, `text`, `event`, `organizer` |
+| `payout.requested` | Owner requests a payout | `payout` (amount, verified account), `organizer` |
+| `payout.updated` | Ops changes a payout's status | `payout` (status, note), `organizer` |
 
 Headers: `X-Ariya-Event`, `X-Ariya-Delivery` (outbox id, used for dedupe), `X-Ariya-Signature: sha256=HMAC(body)`.
 
 ## Not built yet (next phases)
 
-Reminders (7 days / 1 day / 2 hours) and abandoned-payment nudges · segment email/SMS blasts · payouts and bank details · budget, vendors and tasks · collaborators and gate staff invites · offline check-in queue · wedding microsites, aso-ebi orders and cash gifts · WhatsApp Business API delivery.
+Budget, vendors and tasks · collaborators and gate staff invites · offline check-in queue · automated payouts via Flutterwave Transfers · credit refunds for undeliverable messages · wedding microsites, aso-ebi orders and cash gifts · WhatsApp Business API delivery.

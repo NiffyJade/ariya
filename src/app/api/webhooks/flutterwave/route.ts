@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const result = await settlePayment({ transactionId: String(id), txRef });
-    if (result.paid) after(flushOutboxSoon);
+    if (result.paid && result.purpose === "ticket") after(flushOutboxSoon);
     return NextResponse.json({ ok: true, paid: result.paid });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

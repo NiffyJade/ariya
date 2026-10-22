@@ -4,7 +4,7 @@ import { flushOutboxSoon } from "@/lib/outbox";
 import { settlePayment } from "@/lib/registration";
 import { createAdminClient } from "@/lib/supabase/server";
 
-// Flutterwave sends the guest back here after checkout.
+// Flutterwave sends the payer back here after checkout (tickets and credit top-ups).
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const txRef = params.get("tx_ref") ?? "";
@@ -14,23 +14,26 @@ export async function GET(request: NextRequest) {
   const admin = createAdminClient();
   const { data: payment } = await admin
     .from("payments")
-    .select("tx_ref, registrations(events(slug))")
+    .select("tx_ref, purpose, registrations(events(slug))")
     .eq("tx_ref", txRef)
     .maybeSingle();
-  const slug = (payment?.registrations as unknown as { events: { slug: string } } | null)?.events?.slug;
-  const eventUrl = (state: string) => new URL(slug ? `/e/${slug}?payment=${state}` : "/", env.appUrl());
-
   if (!payment) return NextResponse.redirect(new URL("/", env.appUrl()));
-  if (status === "cancelled") return NextResponse.redirect(eventUrl("cancelled"));
+
+  const slug = (payment.registrations as unknown as { events: { slug: string } } | null)?.events?.slug;
+  const back = (state: string) =>
+    new URL(payment.purpose === "credits" ? `/dashboard/credits?topup=${state}` : slug ? `/e/${slug}?payment=${state}` : "/", env.appUrl());
+
+  if (status === "cancelled") return NextResponse.redirect(back("cancelled"));
 
   try {
     const result = await settlePayment({ transactionId, txRef });
-    if (!result.paid) return NextResponse.redirect(eventUrl(result.status === "failed" ? "failed" : "pending"));
+    if (!result.paid) return NextResponse.redirect(back(result.status === "failed" ? "failed" : "pending"));
+    if (result.purpose === "credits") return NextResponse.redirect(back("success"));
     after(flushOutboxSoon);
     return NextResponse.redirect(new URL(`/t/${result.token}?welcome=1`, env.appUrl()));
   } catch (err) {
     console.error("payment callback failed", err);
-    // The webhook will settle it; tell the guest their ticket is on the way.
-    return NextResponse.redirect(eventUrl("pending"));
+    // The webhook will settle it; tell the payer it's on the way.
+    return NextResponse.redirect(back("pending"));
   }
 }

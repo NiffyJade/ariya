@@ -1,10 +1,13 @@
-// Runs ariya/supabase/migrations/0001_init.sql against PGlite with a stubbed Supabase
-// auth schema, then exercises the registration, payment, check-in and outbox flows.
-import { readFileSync } from "node:fs";
+// Runs every supabase/migrations/*.sql (in order) against PGlite with a stubbed
+// Supabase auth schema, then exercises registration, payment, check-in, outbox,
+// reminder, nudge, credit, blast and payout flows.
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 
-const migrationPath = process.argv[2] ?? new URL("../migrations/0001_init.sql", import.meta.url);
+const migrationsDir = fileURLToPath(new URL("../migrations/", import.meta.url));
+const migrations = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
 const db = new PGlite({ extensions: { pgcrypto } });
 
 let passed = 0;
@@ -55,7 +58,7 @@ await db.exec(`
   grant execute on function auth.uid() to anon, authenticated, service_role;
 `);
 
-await db.exec(readFileSync(migrationPath, "utf8"));
+for (const file of migrations) await db.exec(readFileSync(migrationsDir + file, "utf8"));
 
 // Supabase's default grants (RLS does the real restricting)
 await db.exec(`
@@ -63,7 +66,7 @@ await db.exec(`
   grant all on all tables in schema public to anon, authenticated, service_role;
   grant all on all sequences in schema public to anon, authenticated, service_role;
 `);
-console.log("migration applied\n");
+console.log(`applied ${migrations.join(", ")}\n`);
 
 // --- Fixtures ---------------------------------------------------------------
 const owner = (await one(`insert into auth.users (email, raw_user_meta_data) values ('ada@example.com', '{"full_name":"Ada"}') returning id`)).id;
@@ -238,6 +241,175 @@ await test("claim_outbox leases rows once and backs off", async () => {
   await db.query(`update public.automation_outbox set attempts = 8, next_attempt_at = now() where id = $1`, [first.rows[0].id]);
   const last = (await one(`select status from public.claim_outbox(1)`)).status;
   assert(last === "failed", `expected failed after max attempts, got ${last}`);
+});
+
+// --- Phase 2: reminders and payment nudges ---------------------------------
+const countOutbox = async (type, extra = "", params = []) =>
+  (await one(`select count(*)::int n from public.automation_outbox where event_type = '${type}' ${extra}`, params)).n;
+
+await test("1-day reminder goes to guests confirmed >2h ago, once", async () => {
+  await db.exec("set role service_role");
+  // Event starts in 23h: the 1d window (24h..18h before) is open
+  await db.query(`update public.events set starts_at = now() + interval '23 hours' where id = $1`, [freeEvent]);
+  const regs = await db.query(`select id from public.registrations where event_id = $1 and status = 'confirmed' order by created_at`, [freeEvent]);
+  await db.query(`update public.registrations set confirmed_at = now() - interval '3 hours' where id = $1`, [regs.rows[0].id]);
+  await db.query(`update public.registrations set confirmed_at = now() - interval '30 minutes' where id = $1`, [regs.rows[1].id]);
+  const queued = (await one(`select public.queue_due_reminders() as n`)).n;
+  assert(queued === 1, `expected 1 reminder, queued ${queued}`);
+  const row = await one(`select payload from public.automation_outbox where event_type = 'event.reminder' order by id desc limit 1`);
+  assert(row.payload.reminder === "1d" && row.payload.ticket.token, `bad reminder payload ${JSON.stringify(row.payload)}`);
+  const again = (await one(`select public.queue_due_reminders() as n`)).n;
+  assert(again === 0, `reminder window ran twice (${again})`);
+  const run = await one(`select recipients from public.reminder_runs where event_id = $1 and kind = '1d'`, [freeEvent]);
+  assert(run.recipients === 1, "reminder run not recorded");
+});
+
+await test("reminders don't fire for windows that aren't open", async () => {
+  await db.exec("set role service_role");
+  // Tech Summit starts in 10 days: no window is open
+  const n = (await one(`select public.queue_due_reminders() as n`)).n;
+  assert(n === 0, `unexpected reminders: ${n}`);
+});
+
+let nudgeReg;
+await test("abandoned checkout older than 1h gets one nudge with a resume token", async () => {
+  await db.exec("set role service_role");
+  const t2 = (await one(`insert into public.ticket_types (event_id, name, price_kobo) values ($1, 'Regular', 500000) returning id`, [paidEvent])).id;
+  nudgeReg = (await one(`select public.create_registration($1, $2, 'Bisi Ade', '+2348051112233', 'bisi@example.com', '{}', 520000, 20000) as r`, [paidEvent, t2])).r.registration_id;
+  await db.query(`update public.registrations set created_at = now() - interval '2 hours' where id = $1`, [nudgeReg]);
+  const n = (await one(`select public.queue_payment_nudges() as n`)).n;
+  assert(n === 1, `expected 1 nudge, got ${n}`);
+  const row = await one(`select payload from public.automation_outbox where event_type = 'payment.abandoned' order by id desc limit 1`);
+  const token = (await one(`select resume_token from public.registrations where id = $1`, [nudgeReg])).resume_token;
+  assert(row.payload.resume_token === token && /^[a-f0-9]{36}$/.test(token), "resume token missing from nudge");
+  assert((await one(`select public.queue_payment_nudges() as n`)).n === 0, "guest nudged twice");
+});
+
+await test("no nudge if the guest already has a confirmed ticket for the event", async () => {
+  await db.exec("set role service_role");
+  // Chioma (+2348021234567) paid earlier; an extra abandoned attempt shouldn't nag her
+  await db.query(
+    `insert into public.registrations (event_id, ticket_type_id, full_name, phone, amount_kobo, created_at)
+     values ($1, $2, 'Chioma Obi', '+2348021234567', 1040000, now() - interval '3 hours')`,
+    [paidEvent, paidType],
+  );
+  assert((await one(`select public.queue_payment_nudges() as n`)).n === 0, "paid guest was nudged");
+});
+
+// --- Phase 2: credits and blasts --------------------------------------------
+await test("credit top-up is credited once, even when settled twice", async () => {
+  await db.exec("set role service_role");
+  await db.query(`insert into public.payments (org_id, purpose, credits, tx_ref, amount_kobo) values ($1, 'credits', 1000, 'ARY-cr-1', 100000)`, [org.id]);
+  await expectError(`select public.record_credit_topup('ARY-cr-1', '9', 50000, '{}')`, [], "AMOUNT_MISMATCH");
+  const a = (await one(`select public.record_credit_topup('ARY-cr-1', '9', 100000, '{}') as b`)).b;
+  const b = (await one(`select public.record_credit_topup('ARY-cr-1', '9', 100000, '{}') as b`)).b;
+  assert(a === 1000 && b === 1000, `balance after replays: ${a}, ${b}`);
+});
+
+await test("ticket payments can't be redeemed as credits", async () => {
+  await db.exec("set role service_role");
+  await expectError(`select public.record_credit_topup('ARY-test-1', '555', 1040000, '{}')`, [], "PAYMENT_NOT_FOUND");
+});
+
+await test("SMS cost counts segments, and diacritics force unicode pricing", async () => {
+  await db.exec("set role service_role");
+  const plain = (await one(`select public.blast_unit_cost('sms', $1) as c`, ["Reminder: the wedding starts at 4pm. See you!"])).c;
+  const long = (await one(`select public.blast_unit_cost('sms', $1) as c`, ["x".repeat(200)])).c;
+  const yoruba = (await one(`select public.blast_unit_cost('sms', $1) as c`, ["Ẹ ku àbọ̀! Ìgbéyàwó wa bẹ̀rẹ̀ ní agogo mẹ́rin. A dúpẹ́ pé ẹ wá, ẹ jẹ́ ká jọ ṣe ayẹyẹ."])).c;
+  const email = (await one(`select public.blast_unit_cost('email', 'anything') as c`)).c;
+  assert(plain === 5 && long === 10 && yoruba === 10 && email === 1, `costs: plain ${plain}, long ${long}, yoruba ${yoruba}, email ${email}`);
+});
+
+await test("preview and blast respect segments, personalise {name}, and debit credits", async () => {
+  await asUser(owner);
+  const segment = { status: "confirmed", answer: { label: "Transport", value: "Yes" } };
+  const preview = (await one(`select public.preview_blast($1, 'sms', 'Hi {name}, bus leaves 2pm', $2) as p`, [freeEvent, segment])).p;
+  assert(preview.recipients === 1 && preview.cost === 5 && preview.balance === 1000, `preview: ${JSON.stringify(preview)}`);
+  const res = (await one(`select public.queue_blast($1, 'sms', null, 'Hi {name}, bus leaves 2pm', $2) as r`, [freeEvent, segment])).r;
+  assert(res.recipients === 1 && res.balance === 995, `blast: ${JSON.stringify(res)}`);
+  await db.exec("reset role");
+  const msg = await one(`select payload from public.automation_outbox where event_type = 'blast.message' order by id desc limit 1`);
+  assert(msg.payload.text === "Hi Tunde, bus leaves 2pm" && msg.payload.to === "+2348031234567", `message: ${JSON.stringify(msg.payload)}`);
+});
+
+await test("email blasts skip guests without email and require a subject", async () => {
+  await asUser(owner);
+  await expectError(`select public.queue_blast($1, 'email', '', 'Body', '{}')`, [freeEvent], "SUBJECT_REQUIRED");
+  // Nobody on the free event gave an email
+  await expectError(`select public.queue_blast($1, 'email', 'Hello', 'Body', '{}')`, [freeEvent], "NO_RECIPIENTS");
+});
+
+await test("blasts can't overdraw credits", async () => {
+  await asUser(owner);
+  const big = "x".repeat(2000); // 14 segments × 5 = 70 credits per guest
+  await db.exec("reset role");
+  await db.query(`insert into public.credit_ledger (org_id, delta, reason) values ($1, -980, 'grant')`, [org.id]);
+  await asUser(owner);
+  await expectError(`select public.queue_blast($1, 'sms', null, $2, '{}')`, [freeEvent, big], "INSUFFICIENT_CREDITS");
+});
+
+await test("strangers can't preview, blast, or read credit balances", async () => {
+  await asUser(stranger);
+  await expectError(`select public.preview_blast($1, 'sms', 'x', '{}')`, [freeEvent], "FORBIDDEN");
+  await expectError(`select public.queue_blast($1, 'sms', null, 'x', '{}')`, [freeEvent], "FORBIDDEN");
+  await expectError(`select public.my_credit_balance($1)`, [org.id], "FORBIDDEN");
+  await expectError(`select public.credit_balance($1)`, [org.id], "permission denied");
+});
+
+// --- Phase 2: payouts -------------------------------------------------------
+await test("payout needs a saved bank account", async () => {
+  await asUser(owner);
+  await expectError(`select public.request_payout($1, 200000)`, [org.id], "NO_PAYOUT_ACCOUNT");
+});
+
+await test("only cleared earnings (24h+) can be withdrawn", async () => {
+  await db.exec("set role service_role");
+  await db.query(
+    `insert into public.payout_accounts (org_id, bank_code, bank_name, account_number, account_name) values ($1, '058', 'GTBank', '0123456789', 'ADA OKAFOR')`,
+    [org.id],
+  );
+  // Chioma's ₦10,400 payment (₦10,000 net) was just verified: still clearing
+  let bal = (await one(`select public.org_balance($1) as b`, [org.id])).b;
+  assert(Number(bal.clearing_kobo) === 1000000 && Number(bal.available_kobo) === 0, `fresh balance ${JSON.stringify(bal)}`);
+  await asUser(owner);
+  await expectError(`select public.request_payout($1, 200000)`, [org.id], "INSUFFICIENT_BALANCE");
+  await db.exec("reset role");
+  await db.query(`update public.payments set verified_at = now() - interval '2 days' where tx_ref = 'ARY-test-1'`);
+  bal = (await one(`select public.org_balance($1) as b`, [org.id])).b;
+  assert(Number(bal.available_kobo) === 1000000, `cleared balance ${JSON.stringify(bal)}`);
+});
+
+let payoutId;
+await test("owner requests a payout; ops are notified; balance is held", async () => {
+  await asUser(owner);
+  await expectError(`select public.request_payout($1, 50000)`, [org.id], "BELOW_MINIMUM");
+  payoutId = (await one(`select (public.request_payout($1, 600000)).id as id`, [org.id])).id;
+  await expectError(`select public.request_payout($1, 500000)`, [org.id], "INSUFFICIENT_BALANCE");
+  const bal = (await one(`select public.my_org_balance($1) as b`, [org.id])).b;
+  assert(Number(bal.available_kobo) === 400000 && Number(bal.in_progress_kobo) === 600000, `held balance ${JSON.stringify(bal)}`);
+  await db.exec("reset role");
+  const n = await countOutbox("payout.requested", `and payload->'payout'->>'id' = $1`, [payoutId]);
+  assert(n === 1, "payout.requested not queued");
+});
+
+await test("marking a payout paid notifies the organizer and stamps processed_at", async () => {
+  await db.exec("set role service_role");
+  await db.query(`update public.payouts set status = 'paid' where id = $1`, [payoutId]);
+  const p = await one(`select processed_at from public.payouts where id = $1`, [payoutId]);
+  assert(p.processed_at, "processed_at not set");
+  const n = await countOutbox("payout.updated", `and payload->'payout'->>'status' = 'paid'`);
+  assert(n === 1, "payout.updated not queued");
+  const bal = (await one(`select public.org_balance($1) as b`, [org.id])).b;
+  assert(Number(bal.paid_kobo) === 600000 && Number(bal.available_kobo) === 400000, `after paid ${JSON.stringify(bal)}`);
+});
+
+await test("strangers can't withdraw or see payout data", async () => {
+  await asUser(stranger);
+  await expectError(`select public.request_payout($1, 100000)`, [org.id], "FORBIDDEN");
+  await expectError(`select public.my_org_balance($1)`, [org.id], "FORBIDDEN");
+  const rows = await db.query(`select id from public.payouts`);
+  const accts = await db.query(`select org_id from public.payout_accounts`);
+  assert(rows.rows.length === 0 && accts.rows.length === 0, "payout data leaked");
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

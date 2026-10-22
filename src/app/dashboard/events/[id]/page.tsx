@@ -75,6 +75,7 @@ export default async function EventPage({
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/dashboard/events/${event.id}/checkin`} className="btn-primary">Check-in</Link>
+          <Link href={`/dashboard/events/${event.id}/messages`} className="btn-ghost">Messages</Link>
           <a href={`/dashboard/events/${event.id}/guests.csv`} className="btn-ghost">Export CSV</a>
           {canManage && event.status !== "published" && event.status !== "cancelled" && (
             <form action={bind("published")}><button className="btn-ghost">Publish</button></form>
@@ -112,7 +113,7 @@ export default async function EventPage({
           <p className="p-8 text-center text-sm text-muted">No registrations yet. Share your link on WhatsApp to get started.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
+            <table className="w-full min-w-160 text-left text-sm">
               <thead className="bg-canvas text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th className="px-4 py-2.5">Guest</th>

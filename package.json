@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test:db": "node supabase/tests/flows.test.mjs",
-    "test:n8n": "node n8n/workflow.test.mjs"
+    "test:n8n": "node n8n/workflow.test.mjs",
+    "build:n8n": "node n8n/build.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
