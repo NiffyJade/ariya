@@ -9,7 +9,10 @@
     "lint": "eslint",
     "test:db": "node supabase/tests/flows.test.mjs",
     "test:n8n": "node n8n/workflow.test.mjs",
-    "build:n8n": "node n8n/build.mjs"
+    "build:n8n": "node n8n/build.mjs",
+    "db:migrate": "node --env-file=.env.local scripts/db-migrate.mjs",
+    "db:smoke": "node --env-file=.env.local scripts/db-smoke.mjs",
+    "deploy:n8n": "node --env-file=.env.local scripts/deploy-n8n.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -31,6 +34,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "^16.4.2",
+    "postgres": "^3.4.9",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Integration state written by scripts/deploy-n8n.mjs
+.n8n-state.json

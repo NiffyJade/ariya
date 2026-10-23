@@ -3,12 +3,83 @@
 //
 // Verifies the X-Ariya-Signature, drops duplicate deliveries, and turns each app event
 // into outgoing messages: one item per message, tagged with `channel` (sms | email).
-// Needs NODE_FUNCTION_ALLOW_BUILTIN=crypto and N8N_BLOCK_ENV_ACCESS_IN_NODE=false.
-const crypto = require('crypto');
-const secret = $env.ARIYA_SIGNING_SECRET;
-const fromEmail = $env.ARIYA_FROM_EMAIL || 'Ariya <tickets@example.com>';
-const opsEmail = $env.ARIYA_OPS_EMAIL || '';
+//
+// Needs no n8n env vars or builtin modules (works on locked-down hosts like HF Spaces):
+// `npm run deploy:n8n` replaces the __PLACEHOLDERS__ below when uploading. If a value
+// is left as a placeholder, it falls back to the n8n env var of the same name.
+const setting = (placeholder, envName) => {
+  if (!placeholder.startsWith('__')) return placeholder;
+  try {
+    return $env[envName] || '';
+  } catch {
+    return ''; // $env access is blocked on this n8n
+  }
+};
+const secret = setting('__ARIYA_SIGNING_SECRET__', 'ARIYA_SIGNING_SECRET');
+const fromEmail = setting('__ARIYA_FROM_EMAIL__', 'ARIYA_FROM_EMAIL') || 'Ariya <onboarding@resend.dev>';
+const opsEmail = setting('__ARIYA_OPS_EMAIL__', 'ARIYA_OPS_EMAIL');
+const smsSender = setting('__TERMII_SENDER_ID__', 'TERMII_SENDER_ID');
+// Channels with credentials configured; messages for other channels are skipped,
+// not failed, so a missing Termii key doesn't make every delivery retry.
+const channels = (setting('__ARIYA_CHANNELS__', 'ARIYA_CHANNELS') || 'sms,email').split(',').map((c) => c.trim());
 if (!secret) throw new Error('ARIYA_SIGNING_SECRET is not set');
+
+// HMAC-SHA256 in plain JS, since require('crypto') is blocked by default in n8n
+function sha256(bytes) {
+  const K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ];
+  const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  const len = bytes.length;
+  const padded = bytes.slice();
+  padded.push(0x80);
+  while (padded.length % 64 !== 56) padded.push(0);
+  const bits = len * 8;
+  for (let i = 7; i >= 0; i--) padded.push(i >= 4 ? 0 : (bits >>> (i * 8)) & 0xff);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  const w = new Array(64);
+  for (let off = 0; off < padded.length; off += 64) {
+    for (let i = 0; i < 16; i++) {
+      w[i] = (padded[off + i * 4] << 24) | (padded[off + i * 4 + 1] << 16) | (padded[off + i * 4 + 2] << 8) | padded[off + i * 4 + 3];
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  const out = [];
+  for (const v of H) out.push((v >>> 24) & 0xff, (v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff);
+  return out;
+}
+const utf8 = (s) => Array.from(unescape(encodeURIComponent(s)), (ch) => ch.charCodeAt(0));
+function hmacSha256Hex(key, message) {
+  let k = utf8(key);
+  if (k.length > 64) k = sha256(k);
+  while (k.length < 64) k.push(0);
+  const inner = sha256(k.map((b) => b ^ 0x36).concat(utf8(message)));
+  const outer = sha256(k.map((b) => b ^ 0x5c).concat(inner));
+  return outer.map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+const safeEqual = (a, b) => {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+};
 
 const fmtDate = (iso) => new Date(iso).toLocaleString('en-NG', {
   timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true,
@@ -27,17 +98,18 @@ const REMINDER_WORDS = { '7d': 'next week', '1d': 'tomorrow', '2h': 'in 2 hours'
 const store = $getWorkflowStaticData('global');
 store.seen = store.seen || [];
 const out = [];
-const sms = (to, text) => out.push({ json: { channel: 'sms', to: smsTo(to), text } });
-const email = (to, subject, html) => to && out.push({ json: { channel: 'email', from: fromEmail, to, subject, html } });
+const sms = (to, text) => channels.includes('sms') && to && out.push({ json: { channel: 'sms', from: smsSender, to: smsTo(to), text } });
+const email = (to, subject, html) => channels.includes('email') && to && out.push({ json: { channel: 'email', from: fromEmail, to, subject, html } });
 
 for (const item of $input.all()) {
   const headers = item.json.headers || {};
   const body = item.json.body;
-  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(body)).digest('hex');
-  const got = String(headers['x-ariya-signature'] || '');
-  if (got.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expected))) {
+  const expected = 'sha256=' + hmacSha256Hex(secret, JSON.stringify(body));
+  if (!safeEqual(String(headers['x-ariya-signature'] || ''), expected)) {
     throw new Error('Invalid Ariya signature');
   }
+  // Health check from `npm run deploy:n8n`: proves the signature path works end to end
+  if (body.type === 'system.ping') continue;
 
   // Static data is only saved when the execution succeeds, so a failed send is retried
   if (store.seen.includes(body.id)) continue;

@@ -2,12 +2,10 @@
 // exactly as src/lib/outbox.ts signs them. Usage: npm run test:n8n
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 
 const wf = JSON.parse(readFileSync(new URL("./ariya-events.workflow.json", import.meta.url), "utf8"));
 const embedded = wf.nodes.find((n) => n.type === "n8n-nodes-base.code").parameters.jsCode;
 const source = readFileSync(new URL("./src/build-messages.js", import.meta.url), "utf8");
-const require = createRequire(import.meta.url);
 const secret = "test-secret";
 const env = { ARIYA_SIGNING_SECRET: secret, ARIYA_FROM_EMAIL: "Ariya <t@ariya.ng>", ARIYA_OPS_EMAIL: "ops@ariya.ng" };
 const staticData = {};
@@ -29,12 +27,17 @@ function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
-function deliver(type, data, { id = nextId++, signature } = {}) {
+// n8n blocks require('crypto') by default; the node must not need it
+const blockedRequire = (name) => {
+  throw new Error(`require('${name}') is blocked`);
+};
+
+function deliver(type, data, { id = nextId++, signature, code = embedded, envVars = env, signWith = secret } = {}) {
   const raw = JSON.stringify({ id, type, created_at: "2026-10-22T15:00:00Z", app_url: "https://ariya.ng", data });
-  const sig = signature ?? `sha256=${createHmac("sha256", secret).update(raw).digest("hex")}`;
+  const sig = signature ?? `sha256=${createHmac("sha256", signWith).update(raw).digest("hex")}`;
   const items = [{ json: { headers: { "x-ariya-signature": sig }, body: JSON.parse(raw) } }];
-  const fn = new Function("require", "$env", "$input", "$getWorkflowStaticData", embedded);
-  return fn(require, env, { all: () => items }, () => staticData).map((i) => i.json);
+  const fn = new Function("require", "$env", "$input", "$getWorkflowStaticData", code);
+  return fn(blockedRequire, envVars, { all: () => items }, () => staticData).map((i) => i.json);
 }
 const by = (items, channel) => items.find((i) => i.channel === channel);
 
@@ -45,6 +48,52 @@ const organizer = { org_id: "o1", name: "Ada's events", email: "ada@example.com"
 
 test("workflow JSON embeds the current build-messages.js (run npm run build:n8n)", () => {
   assert(embedded === source, "workflow is out of date with n8n/src/build-messages.js");
+});
+
+test("items with nothing to send reach a node, so the webhook answers 200 (not 'No item to return')", () => {
+  const sw = wf.nodes.find((n) => n.name === "Route by channel");
+  assert(sw.parameters.options?.fallbackOutput === "extra", "Switch has no fallback output");
+  const fallback = wf.connections["Route by channel"].main[2]?.[0]?.node;
+  assert(fallback && wf.nodes.some((n) => n.name === fallback), "fallback output isn't connected to a node");
+});
+
+test("plain-JS HMAC matches Node crypto (unicode bodies, long keys, block boundaries)", () => {
+  const vm = embedded.slice(0, embedded.indexOf("const fmtDate"));
+  const hmac = new Function("$env", `${vm}; return hmacSha256Hex;`)(env);
+  const cases = [
+    ["k", ""],
+    ["test-secret", '{"guest":{"name":"Ọlá Adébáyọ̀"},"emoji":"🎉"}'],
+    ["x".repeat(64), "a".repeat(55)],
+    ["y".repeat(65), "b".repeat(56)],
+    ["z".repeat(200), "c".repeat(1000)],
+  ];
+  for (const [key, msg] of cases) {
+    const want = createHmac("sha256", key).update(msg).digest("hex");
+    assert(hmac(key, msg) === want, `mismatch for key len ${key.length}, msg len ${msg.length}`);
+  }
+});
+
+test("deploy-time placeholders work when $env access is blocked", () => {
+  const injected = embedded
+    .replace("'__ARIYA_SIGNING_SECRET__'", "'deployed-secret'")
+    .replace("'__ARIYA_FROM_EMAIL__'", "'Ariya <tickets@ariya.ng>'")
+    .replace("'__TERMII_SENDER_ID__'", "'Ariya'");
+  const blockedEnv = new Proxy({}, { get: () => { throw new Error("access to env vars denied"); } });
+  const out = deliver("registration.confirmed", { registration_id: "r9", guest, answers: {}, ticket, event, organizer }, { code: injected, envVars: blockedEnv, signWith: "deployed-secret" });
+  assert(by(out, "sms").from === "Ariya" && by(out, "email").from === "Ariya <tickets@ariya.ng>", JSON.stringify(out));
+});
+
+test("unconfigured channels are skipped, not failed", () => {
+  const emailOnly = embedded.replace("'__ARIYA_CHANNELS__'", "'email'");
+  const out = deliver("registration.confirmed", { registration_id: "r10", guest, answers: {}, ticket, event, organizer }, { code: emailOnly });
+  assert(out.length === 1 && out[0].channel === "email", JSON.stringify(out.map((o) => o.channel)));
+  const noEmailGuest = deliver("registration.confirmed", { registration_id: "r11", guest: { ...guest, email: null }, answers: {}, ticket, event, organizer }, { code: emailOnly });
+  assert(noEmailGuest.length === 1 && noEmailGuest[0].channel === "none", "should respond with no-op");
+});
+
+test("system.ping is accepted without sending anything", () => {
+  const out = deliver("system.ping", {});
+  assert(out.length === 1 && out[0].channel === "none", JSON.stringify(out));
 });
 
 test("registration.confirmed: SMS in Termii format + escaped email", () => {

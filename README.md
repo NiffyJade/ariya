@@ -48,15 +48,13 @@ Rules that keep it correct:
 
 ## Setup
 
-1. **Supabase**: create a project. Run the files in `supabase/migrations/` in order in the SQL editor (or `supabase db push`).
+1. **Supabase**: put the project URL, publishable/anon key, secret/service-role key and the session-pooler connection string in `.env.local`, then run `npm run db:migrate` (tracks applied files in `ariya_meta.migrations`) and `npm run db:smoke` (runs a signup → RSVP → check-in flow in a transaction that's rolled back). Or paste the files in `supabase/migrations/` into the SQL editor in order.
    - Auth → URL configuration: set Site URL to your app URL and add `https://YOUR-APP/auth/callback` to redirect URLs.
    - Auth → SMTP: point at Resend so verification emails come from your domain.
 2. **Env**: copy `.env.example` to `.env.local` and fill it in.
 3. **Flutterwave**: Settings → Webhooks → URL `https://YOUR-APP/api/webhooks/flutterwave`, and set the secret hash to `FLW_WEBHOOK_HASH`. Use test keys until launch.
-4. **n8n**: import `n8n/ariya-events.workflow.json`.
-   - Set n8n env vars: `ARIYA_SIGNING_SECRET` (same as `N8N_SIGNING_SECRET`), `ARIYA_FROM_EMAIL`, `ARIYA_OPS_EMAIL` (who processes payouts), `TERMII_API_KEY`, `TERMII_SENDER_ID`, `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`.
-   - Create a Header Auth credential "Resend API key": `Authorization: Bearer re_...`.
-   - Activate the workflow and put its production webhook URL in `N8N_WEBHOOK_URL`.
+4. **n8n**: fill the n8n, Resend and Termii lines in `.env.local`, then run `npm run deploy:n8n`. It creates the credentials, injects the signing secret and sender settings, creates/updates and activates the **Ariya events** workflow, and pings it (signed → 200, forged → rejected). No n8n env vars or builtin modules are needed, so it works on locked-down hosts like Hugging Face Spaces. Channels without keys are skipped, not failed.
+   - Manual alternative: import `n8n/ariya-events.workflow.json`, create the Header Auth credential "Resend API key" (`Authorization: Bearer re_...`) and the Custom Auth credential "Termii API key" (`{"body":{"api_key":"..."}}`), and set `ARIYA_SIGNING_SECRET`, `ARIYA_FROM_EMAIL`, `ARIYA_OPS_EMAIL`, `TERMII_SENDER_ID` as n8n env vars.
 5. **Run**: `npm install && npm run dev`.
 6. **Deploy**: Vercel. `vercel.json` runs `/api/cron/tick` every 5 minutes (reminders, nudges, outbox retries); that needs a Pro plan, since Hobby only allows daily crons. On Hobby, point a free external pinger at it with `Authorization: Bearer $CRON_SECRET`.
 
