@@ -185,6 +185,32 @@ create trigger ariya_on_auth_user_created
   after insert on auth.users
   for each row execute function public.ariya_handle_new_user();
 
+-- Accounts that predate Ariya (e.g. users of another app in a shared project) have no
+-- workspace. Called on first dashboard visit; a no-op when one already exists.
+create function public.ensure_workspace()
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_user auth.users;
+  v_org uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'FORBIDDEN';
+  end if;
+  select org_id into v_org from public.organization_members where user_id = auth.uid() order by created_at limit 1;
+  if v_org is not null then
+    return v_org;
+  end if;
+  select * into v_user from auth.users where id = auth.uid();
+  insert into public.organizations (name, owner_id)
+  values (coalesce(nullif(v_user.raw_user_meta_data ->> 'full_name', ''), split_part(v_user.email, '@', 1)) || '''s events', v_user.id)
+  returning id into v_org;
+  insert into public.organization_members (org_id, user_id, role) values (v_org, v_user.id, 'owner');
+  return v_org;
+end;
+$$;
+
 -- Builds the payload n8n receives for a confirmed registration
 create function public.registration_payload(p_registration uuid)
 returns jsonb
@@ -459,6 +485,8 @@ grant execute on function
   public.new_ticket_code(),
   public.claim_outbox(integer)
 to service_role;
+revoke execute on function public.ensure_workspace() from public, anon;
+grant execute on function public.ensure_workspace() to authenticated;
 revoke execute on function public.check_in(uuid, text) from public, anon;
 grant execute on function public.check_in(uuid, text) to authenticated;
 

@@ -89,6 +89,22 @@ await test("an existing app's handle_new_user trigger keeps working alongside Ar
   assert(fn.prosrc.includes("user_settings"), "the other app's handle_new_user was replaced");
 });
 
+await test("accounts that predate Ariya get a workspace on first visit, exactly once", async () => {
+  await db.exec("alter table auth.users disable trigger user"); // simulate a user created before Ariya existed
+  const old = (await one(`insert into auth.users (email, raw_user_meta_data) values ('old@example.com', '{"full_name":"Old Timer"}') returning id`)).id;
+  await db.exec("alter table auth.users enable trigger user");
+  assert((await one(`select count(*)::int n from public.organizations where owner_id = $1`, [old])).n === 0, "test setup: user already has a workspace");
+  await asUser(old);
+  const first = (await one(`select public.ensure_workspace() as id`)).id;
+  const second = (await one(`select public.ensure_workspace() as id`)).id;
+  assert(first && first === second, "ensure_workspace created a second workspace");
+  const m = await one(`select role from public.organization_members where user_id = $1 and org_id = $2`, [old, first]);
+  assert(m?.role === "owner", "new workspace has no owner membership");
+  await db.exec("reset role");
+  await db.exec("set role anon");
+  await expectError(`select public.ensure_workspace()`, [], "permission denied");
+});
+
 await test("signup trigger creates a workspace and owner membership", async () => {
   assert(org?.name === "Ada's events", `org name was ${org?.name}`);
   const m = await one(`select role from public.organization_members where org_id = $1 and user_id = $2`, [org.id, owner]);

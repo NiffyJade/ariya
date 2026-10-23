@@ -17,9 +17,16 @@ const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 
 const sql = postgres(url, { ssl: "require", max: 1, onnotice: () => {} });
 try {
-  await sql`create schema if not exists ariya_meta`;
-  await sql`create table if not exists ariya_meta.migrations (name text primary key, applied_at timestamptz not null default now())`;
-  const applied = new Set((await sql`select name from ariya_meta.migrations`).map((r) => r.name));
+  let applied = new Set();
+  if (statusOnly) {
+    // Read-only: don't create the tracking table just to report
+    const [{ t }] = await sql`select to_regclass('ariya_meta.migrations') as t`;
+    if (t) applied = new Set((await sql`select name from ariya_meta.migrations`).map((r) => r.name));
+  } else {
+    await sql`create schema if not exists ariya_meta`;
+    await sql`create table if not exists ariya_meta.migrations (name text primary key, applied_at timestamptz not null default now())`;
+    applied = new Set((await sql`select name from ariya_meta.migrations`).map((r) => r.name));
+  }
 
   const pending = files.filter((f) => !applied.has(f));
   for (const f of files) console.log(`${applied.has(f) ? "applied" : "pending"}  ${f}`);
