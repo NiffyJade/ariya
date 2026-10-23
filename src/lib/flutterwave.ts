@@ -2,7 +2,9 @@ import "server-only";
 import { timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
 
-const API = "https://api.flutterwave.com/v3";
+// FLW_API_BASE exists only so the end-to-end tests can point at a local fake (scripts/flw-mock.mjs).
+// Never set it in production.
+const API = process.env.FLW_API_BASE || "https://api.flutterwave.com/v3";
 
 type FlwResponse<T> = { status: "success" | "error"; message: string; data: T };
 

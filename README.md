@@ -52,7 +52,7 @@ Rules that keep it correct:
    - Auth → URL configuration: set Site URL to your app URL and add `https://YOUR-APP/auth/callback` to redirect URLs.
    - Auth → SMTP: point at Resend so verification emails come from your domain.
 2. **Env**: copy `.env.example` to `.env.local` and fill it in.
-3. **Flutterwave**: Settings → Webhooks → URL `https://YOUR-APP/api/webhooks/flutterwave`, and set the secret hash to `FLW_WEBHOOK_HASH`. Use test keys until launch.
+3. **Flutterwave** (try one real test-mode payment before launch; `test:e2e:paid` proves our side against a fake, not that the fake matches the real API): Settings → Webhooks → URL `https://YOUR-APP/api/webhooks/flutterwave`, and set the secret hash to `FLW_WEBHOOK_HASH`. Use test keys until launch.
 4. **n8n**: fill the n8n, Resend and Termii lines in `.env.local`, then run `npm run deploy:n8n`. It creates the credentials, injects the signing secret and sender settings, creates/updates and activates the **Ariya events** workflow, and pings it (signed → 200, forged → rejected). No n8n env vars or builtin modules are needed, so it works on locked-down hosts like Hugging Face Spaces. Channels without keys are skipped, not failed.
    - Manual alternative: import `n8n/ariya-events.workflow.json`, create the Header Auth credential "Resend API key" (`Authorization: Bearer re_...`) and the Custom Auth credential "Termii API key" (`{"body":{"api_key":"..."}}`), and set `ARIYA_SIGNING_SECRET`, `ARIYA_FROM_EMAIL`, `ARIYA_OPS_EMAIL`, `TERMII_SENDER_ID` as n8n env vars.
 5. **Run**: `npm install && npm run dev`.
@@ -71,6 +71,8 @@ npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and test
 npm run test:n8n   # runs the n8n Code node against signed payloads for every event type
 npm run build:n8n  # after editing n8n/src/build-messages.js, embeds it into the workflow JSON
 npm run lint && npx tsc --noEmit && npm run build
+npm run test:e2e:paid  # money flows against a local fake Flutterwave (36 checks): start the app with
+                       #   FLW_API_BASE=http://localhost:4010 FLW_SECRET_KEY=test-key npm run dev
 npm run test:e2e   # with `npm run dev` running: real browser, organizer + guest, against the Supabase in .env.local; deletes its own test data
 ```
 
