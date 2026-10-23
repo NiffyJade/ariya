@@ -48,7 +48,7 @@ Rules that keep it correct:
 
 ## Setup
 
-1. **Supabase**: put the project URL, publishable/anon key, secret/service-role key and the session-pooler connection string in `.env.local`, then run `npm run db:migrate` (tracks applied files in `ariya_meta.migrations`) and `npm run db:smoke` (runs a signup → RSVP → check-in flow in a transaction that's rolled back). Or paste the files in `supabase/migrations/` into the SQL editor in order.
+1. **Supabase**: put the project URL, publishable/anon key, secret/service-role key and the session-pooler connection string in `.env.local`, then run `npm run db:migrate` (tracks applied files in `ariya_meta.migrations`) and `npm run db:smoke` (runs a signup → RSVP → check-in flow in a transaction that's rolled back). No database password? Run `npm run db:bundle`, then paste `supabase/ariya-setup.sql` into Supabase → SQL Editor → Run. It runs as one transaction, so a failure changes nothing.
    - Auth → URL configuration: set Site URL to your app URL and add `https://YOUR-APP/auth/callback` to redirect URLs.
    - Auth → SMTP: point at Resend so verification emails come from your domain.
 2. **Env**: copy `.env.example` to `.env.local` and fill it in.

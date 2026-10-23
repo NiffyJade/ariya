@@ -12,7 +12,8 @@
     "build:n8n": "node n8n/build.mjs",
     "db:migrate": "node --env-file=.env.local scripts/db-migrate.mjs",
     "db:smoke": "node --env-file=.env.local scripts/db-smoke.mjs",
-    "deploy:n8n": "node --env-file=.env.local scripts/deploy-n8n.mjs"
+    "deploy:n8n": "node --env-file=.env.local scripts/deploy-n8n.mjs",
+    "db:bundle": "node scripts/db-bundle.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
