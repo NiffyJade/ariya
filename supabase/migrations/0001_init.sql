@@ -137,7 +137,7 @@ create index automation_outbox_pending_idx on public.automation_outbox (next_att
 -- ---------------------------------------------------------------------------
 -- Helpers
 -- ---------------------------------------------------------------------------
-create or replace function public.is_org_member(p_org uuid, p_roles public.member_role[] default null)
+create function public.is_org_member(p_org uuid, p_roles public.member_role[] default null)
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
@@ -150,7 +150,7 @@ as $$
 $$;
 
 -- Short, unambiguous ticket code (no 0/O/1/I), e.g. ARY-7K3P9Q
-create or replace function public.new_ticket_code()
+create function public.new_ticket_code()
 returns text
 language plpgsql volatile set search_path = ''
 as $$
@@ -167,7 +167,7 @@ end;
 $$;
 
 -- New user -> personal workspace
-create or replace function public.handle_new_user()
+create function public.ariya_handle_new_user()
 returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -181,12 +181,12 @@ begin
 end;
 $$;
 
-create trigger on_auth_user_created
+create trigger ariya_on_auth_user_created
   after insert on auth.users
-  for each row execute function public.handle_new_user();
+  for each row execute function public.ariya_handle_new_user();
 
 -- Builds the payload n8n receives for a confirmed registration
-create or replace function public.registration_payload(p_registration uuid)
+create function public.registration_payload(p_registration uuid)
 returns jsonb
 language sql stable security definer set search_path = ''
 as $$
@@ -211,7 +211,7 @@ as $$
 $$;
 
 -- Seats taken = confirmed + pending payments younger than 30 minutes (checkout hold)
-create or replace function public.seats_taken(p_event uuid, p_ticket_type uuid default null)
+create function public.seats_taken(p_event uuid, p_ticket_type uuid default null)
 returns integer
 language sql stable security definer set search_path = ''
 as $$
@@ -226,7 +226,7 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- Issues the ticket, confirms the registration and queues the n8n event. Idempotent.
-create or replace function public.confirm_registration(p_registration uuid)
+create function public.confirm_registration(p_registration uuid)
 returns public.tickets
 language plpgsql security definer set search_path = ''
 as $$
@@ -259,7 +259,7 @@ end;
 $$;
 
 -- Creates a registration with capacity checks. Free tickets are confirmed immediately.
-create or replace function public.create_registration(
+create function public.create_registration(
   p_event uuid,
   p_ticket_type uuid,
   p_full_name text,
@@ -322,7 +322,7 @@ end;
 $$;
 
 -- Records a verified payment and confirms the registration. Idempotent on tx_ref.
-create or replace function public.record_successful_payment(
+create function public.record_successful_payment(
   p_tx_ref text,
   p_provider_tx_id text,
   p_amount_kobo bigint,
@@ -353,7 +353,7 @@ end;
 $$;
 
 -- Check-in by QR token or short code. Returns the guest so staff can confirm identity.
-create or replace function public.check_in(p_event uuid, p_lookup text)
+create function public.check_in(p_event uuid, p_lookup text)
 returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -394,7 +394,7 @@ end;
 $$;
 
 -- Queue event.published for n8n when an event goes live
-create or replace function public.on_event_published()
+create function public.ariya_on_event_published()
 returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -415,11 +415,11 @@ $$;
 
 create trigger events_published
   after insert or update of status on public.events
-  for each row execute function public.on_event_published();
+  for each row execute function public.ariya_on_event_published();
 
 -- Leases due outbox rows to one sender. Each claim pushes next_attempt_at out with
 -- exponential backoff, so a crashed sender's rows are retried later, not lost.
-create or replace function public.claim_outbox(p_limit integer default 20)
+create function public.claim_outbox(p_limit integer default 20)
 returns setof public.automation_outbox
 language plpgsql security definer set search_path = ''
 as $$

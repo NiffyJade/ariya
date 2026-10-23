@@ -58,6 +58,15 @@ await db.exec(`
   grant execute on function auth.uid() to anon, authenticated, service_role;
 `);
 
+// Another app sharing the project, using Supabase's template names (the live project
+// has one). Ariya must not replace its function or trigger.
+await db.exec(`
+  create table public.user_settings (user_id uuid primary key references auth.users (id));
+  create function public.handle_new_user() returns trigger language plpgsql as
+    $$ begin insert into public.user_settings (user_id) values (new.id); return new; end $$;
+  create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
+`);
+
 for (const file of migrations) await db.exec(readFileSync(migrationsDir + file, "utf8"));
 
 // Supabase's default grants (RLS does the real restricting)
@@ -72,6 +81,13 @@ console.log(`applied ${migrations.join(", ")}\n`);
 const owner = (await one(`insert into auth.users (email, raw_user_meta_data) values ('ada@example.com', '{"full_name":"Ada"}') returning id`)).id;
 const stranger = (await one(`insert into auth.users (email) values ('eve@example.com') returning id`)).id;
 const org = await one(`select o.id, o.name from public.organizations o where owner_id = $1`, [owner]);
+
+await test("an existing app's handle_new_user trigger keeps working alongside Ariya's", async () => {
+  const settings = await one(`select user_id from public.user_settings where user_id = $1`, [owner]);
+  assert(settings, "the other app's signup trigger stopped running");
+  const fn = await one(`select prosrc from pg_proc where proname = 'handle_new_user'`);
+  assert(fn.prosrc.includes("user_settings"), "the other app's handle_new_user was replaced");
+});
 
 await test("signup trigger creates a workspace and owner membership", async () => {
   assert(org?.name === "Ada's events", `org name was ${org?.name}`);

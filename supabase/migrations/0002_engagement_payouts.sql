@@ -18,7 +18,7 @@ alter table public.registrations
 -- Queues one event.reminder per confirmed guest for every reminder window that is
 -- currently open. Each (event, window) runs once; windows are wide enough that an
 -- hourly cron never misses one.
-create or replace function public.queue_due_reminders()
+create function public.queue_due_reminders()
 returns integer
 language plpgsql security definer set search_path = ''
 as $$
@@ -62,7 +62,7 @@ $$;
 
 -- One nudge per abandoned checkout, 1–24h old, for upcoming events, unless the
 -- guest has since got a ticket another way.
-create or replace function public.queue_payment_nudges()
+create function public.queue_payment_nudges()
 returns integer
 language plpgsql security definer set search_path = ''
 as $$
@@ -129,7 +129,7 @@ alter table public.payments
     or (purpose = 'credits' and org_id is not null and credits > 0)
   );
 
-create or replace function public.credit_balance(p_org uuid)
+create function public.credit_balance(p_org uuid)
 returns integer
 language sql stable security definer set search_path = ''
 as $$
@@ -137,7 +137,7 @@ as $$
 $$;
 
 -- Idempotent on tx_ref, like ticket payments. Returns the new balance.
-create or replace function public.record_credit_topup(
+create function public.record_credit_topup(
   p_tx_ref text,
   p_provider_tx_id text,
   p_amount_kobo bigint,
@@ -188,7 +188,7 @@ create index blasts_event_idx on public.blasts (event_id, created_at desc);
 
 -- Credits per message. SMS segments: 160 GSM chars (153 when split) or 70 unicode
 -- chars (67 when split); Yoruba/Igbo/Hausa diacritics force unicode.
-create or replace function public.blast_unit_cost(p_channel text, p_body text)
+create function public.blast_unit_cost(p_channel text, p_body text)
 returns integer
 language plpgsql immutable set search_path = ''
 as $$
@@ -211,7 +211,7 @@ $$;
 
 -- Segment: {"status": "confirmed"|"checked_in"|"not_checked_in"|"pending",
 --           "ticket_type_id": uuid?, "answer": {"label": text, "value": text}?}
-create or replace function public.blast_recipients(p_event uuid, p_channel text, p_segment jsonb)
+create function public.blast_recipients(p_event uuid, p_channel text, p_segment jsonb)
 returns table (registration_id uuid, full_name text, phone text, email text)
 language sql stable security definer set search_path = ''
 as $$
@@ -233,7 +233,7 @@ as $$
    order by case when p_channel = 'sms' then r.phone else lower(r.email) end, r.created_at;
 $$;
 
-create or replace function public.preview_blast(p_event uuid, p_channel text, p_body text, p_segment jsonb)
+create function public.preview_blast(p_event uuid, p_channel text, p_body text, p_segment jsonb)
 returns jsonb
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -252,7 +252,7 @@ end;
 $$;
 
 -- Debits credits and queues one blast.message per recipient, atomically.
-create or replace function public.queue_blast(p_event uuid, p_channel text, p_subject text, p_body text, p_segment jsonb)
+create function public.queue_blast(p_event uuid, p_channel text, p_subject text, p_body text, p_segment jsonb)
 returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -349,7 +349,7 @@ create table public.payouts (
 create index payouts_org_idx on public.payouts (org_id, created_at desc);
 
 -- Ticket money clears 24h after Flutterwave confirms it (settlement + chargeback buffer).
-create or replace function public.org_balance(p_org uuid)
+create function public.org_balance(p_org uuid)
 returns jsonb
 language sql stable security definer set search_path = ''
 as $$
@@ -377,7 +377,7 @@ as $$
 $$;
 
 -- Only the workspace owner can withdraw.
-create or replace function public.request_payout(p_org uuid, p_amount_kobo bigint)
+create function public.request_payout(p_org uuid, p_amount_kobo bigint)
 returns public.payouts
 language plpgsql security definer set search_path = ''
 as $$
@@ -412,7 +412,7 @@ $$;
 
 -- Every payout insert/status change is announced: ops act on "requested",
 -- organizers hear about "paid"/"rejected".
-create or replace function public.on_payout_change()
+create function public.ariya_on_payout_change()
 returns trigger
 language plpgsql security definer set search_path = ''
 as $$
@@ -438,7 +438,7 @@ $$;
 
 create trigger payouts_changed
   before insert or update of status on public.payouts
-  for each row execute function public.on_payout_change();
+  for each row execute function public.ariya_on_payout_change();
 
 -- ---------------------------------------------------------------------------
 -- Privileges and RLS
@@ -469,7 +469,7 @@ to authenticated;
 
 -- credit_balance/org_balance are called by members for their own workspace. They are
 -- wrapped so a member can't read another workspace's numbers.
-create or replace function public.my_credit_balance(p_org uuid)
+create function public.my_credit_balance(p_org uuid)
 returns integer
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -481,7 +481,7 @@ begin
 end;
 $$;
 
-create or replace function public.my_org_balance(p_org uuid)
+create function public.my_org_balance(p_org uuid)
 returns jsonb
 language plpgsql stable security definer set search_path = ''
 as $$
