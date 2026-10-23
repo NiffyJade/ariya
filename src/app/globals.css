@@ -10,7 +10,8 @@
   --color-canvas: #f7f8f5;
   --color-gold: #c98a12;
   --color-danger: #b42318;
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  /* System fonts: no download, so pages stay light on mobile data and work offline-first */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
 }
 
 body {

@@ -13,6 +13,13 @@ type Row = {
   tickets: { code: string; checked_in_at: string | null } | null;
 };
 
+// Phones are stored as validated E.164 (database constraint), so they can't hold a formula.
+// The cell ="+234…" (CSV-escaped) makes Excel keep the leading + instead of turning the
+// number into 2.35E+12.
+function phoneCell(e164: string) {
+  return /^\+[1-9][0-9]{7,14}$/.test(e164) ? `"=""${e164}"""` : cell(e164);
+}
+
 function cell(value: unknown) {
   let s = value == null ? "" : String(value);
   // Stop spreadsheet formula injection from guest-entered text
@@ -43,19 +50,17 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
   const header = ["Name", "Phone", "Email", "Ticket", "Code", "Status", "Amount (NGN)", "Checked in", "Registered", ...questionLabels];
   const lines = rows.map((r) =>
     [
-      r.full_name,
-      r.phone,
-      r.email,
-      r.ticket_types?.name,
-      r.tickets?.code,
-      r.status,
-      (r.amount_kobo / 100).toFixed(2),
-      r.tickets?.checked_in_at ?? "",
-      r.created_at,
-      ...questionLabels.map((q) => r.answers?.[q] ?? ""),
-    ]
-      .map(cell)
-      .join(","),
+      cell(r.full_name),
+      phoneCell(r.phone),
+      cell(r.email),
+      cell(r.ticket_types?.name),
+      cell(r.tickets?.code),
+      cell(r.status),
+      cell((r.amount_kobo / 100).toFixed(2)),
+      cell(r.tickets?.checked_in_at ?? ""),
+      cell(r.created_at),
+      ...questionLabels.map((q) => cell(r.answers?.[q] ?? "")),
+    ].join(","),
   );
 
   // BOM so Excel opens UTF-8 names (e.g. Ọlá, Chukwuemeka) correctly

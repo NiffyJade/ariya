@@ -61,7 +61,7 @@ await db.exec(`
 // Another app sharing the project, using Supabase's template names (the live project
 // has one). Ariya must not replace its function or trigger.
 await db.exec(`
-  create table public.user_settings (user_id uuid primary key references auth.users (id));
+  create table public.user_settings (user_id uuid primary key references auth.users (id) on delete cascade);
   create function public.handle_new_user() returns trigger language plpgsql as
     $$ begin insert into public.user_settings (user_id) values (new.id); return new; end $$;
   create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
@@ -442,6 +442,16 @@ await test("strangers can't withdraw or see payout data", async () => {
   const rows = await db.query(`select id from public.payouts`);
   const accts = await db.query(`select org_id from public.payout_accounts`);
   assert(rows.rows.length === 0 && accts.rows.length === 0, "payout data leaked");
+});
+
+await test("an organizer who checked in guests, sent a blast and requested a payout can be deleted", async () => {
+  await db.exec("reset role");
+  // owner has checked a guest in, created a blast, and requested a payout in the tests above
+  const refs = await one(`select (select count(*)::int from public.tickets where checked_in_by = $1) c, (select count(*)::int from public.blasts where created_by = $1) b, (select count(*)::int from public.payouts where requested_by = $1) p`, [owner]);
+  assert(refs.c > 0 && refs.b > 0 && refs.p > 0, `test setup: ${JSON.stringify(refs)}`);
+  await db.query(`delete from auth.users where id = $1`, [owner]);
+  assert((await one(`select count(*)::int n from public.organizations where owner_id = $1`, [owner])).n === 0, "workspace survived user deletion");
+  assert((await one(`select count(*)::int n from public.events where org_id = $1`, [org.id])).n === 0, "events survived workspace deletion");
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

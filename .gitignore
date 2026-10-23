@@ -44,3 +44,6 @@ next-env.d.ts
 # Integration state written by scripts/deploy-n8n.mjs
 .n8n-state.json
 supabase/ariya-setup.sql
+.e2e-output/
+# Written by "next dev"
+AGENTS.md

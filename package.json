@@ -13,7 +13,8 @@
     "db:migrate": "node --env-file=.env.local scripts/db-migrate.mjs",
     "db:smoke": "node --env-file=.env.local scripts/db-smoke.mjs",
     "deploy:n8n": "node --env-file=.env.local scripts/deploy-n8n.mjs",
-    "db:bundle": "node scripts/db-bundle.mjs"
+    "db:bundle": "node scripts/db-bundle.mjs",
+    "test:e2e": "node --env-file=.env.local scripts/e2e.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -36,6 +37,7 @@
     "eslint": "^9",
     "eslint-config-next": "^16.4.2",
     "postgres": "^3.4.9",
+    "puppeteer-core": "^24.43.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

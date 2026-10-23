@@ -67,10 +67,11 @@ Rules that keep it correct:
 ## Tests
 
 ```
-npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 36 flows
+npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 39 flows
 npm run test:n8n   # runs the n8n Code node against signed payloads for every event type
 npm run build:n8n  # after editing n8n/src/build-messages.js, embeds it into the workflow JSON
 npm run lint && npx tsc --noEmit && npm run build
+npm run test:e2e   # with `npm run dev` running: real browser, organizer + guest, against the Supabase in .env.local; deletes its own test data
 ```
 
 ## Event types n8n receives
