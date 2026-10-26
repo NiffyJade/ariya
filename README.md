@@ -15,6 +15,15 @@ Next.js 16 on Vercel · Supabase (Postgres, Auth) · Flutterwave · n8n (email v
 - Organizer dashboard: guests, payment status, check-in rate, earnings, CSV export (Excel-safe)
 - n8n automation through a signed, retried event outbox
 
+## Offline check-in
+
+Venues often have weak signal, so the scanner (organizer login or gate link) keeps working without it:
+- While online it downloads the event's guest list (names, ticket codes, answers; phones masked on gate links) and refreshes it every minute.
+- Offline, guests are checked in against that list on the device and the scans are queued. Reloading the page offline works too (a small service worker caches the scanner page; production only).
+- When signal returns the queue syncs in batches. **The first check-in of a ticket wins**: if another gate checked a guest in meanwhile, the device reports it by name and keeps the earlier time. Scan times are the device's own clock, clamped to the last two days and never the future.
+- A ticket that isn't on the device's list (someone who registered after the last download) is checked with the server when there's signal; offline it says "Not on this device's list".
+- A gate link holder can download the guest list (names, masked phones, answers) for that event. Turning the link off wipes the list from the device the next time it connects, but anything already saved on a phone stays until then: only hand links to people you trust.
+
 ## Registration window
 
 Registration closes when an event ends (or 12 hours after it starts, if no end time was set), so late arrivals at a running event can still sign up. The public page then says the event has ended; anyone who already registered can still open their ticket.
@@ -81,7 +90,8 @@ Rules that keep it correct:
 ## Tests
 
 ```
-npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 45 flows
+npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 51 flows
+npm run test:offline  # device-side logic: local lookup, queue, merge, conflicts (no browser)
 npm run test:n8n   # runs the n8n Code node against signed payloads for every event type
 npm run build:n8n  # after editing n8n/src/build-messages.js, embeds it into the workflow JSON
 npm run lint && npx tsc --noEmit && npm run build

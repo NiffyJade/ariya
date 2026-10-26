@@ -551,6 +551,121 @@ await test("revoked and expired gate links stop working", async () => {
   await db.query(`update public.events set status = 'published' where id = $1`, [freeEvent]);
 });
 
+// --- Offline check-in: roster download and sync ----------------------------
+let rosterEvent, rosterGate;
+const rosterGuests = [
+  ["Ada Eze", "+2348061110001"],
+  ["Bola Lawal", "+2348061110002"],
+  ["Chidi Nwosu", "+2348061110003"],
+];
+await test("members can download the guest list; strangers and the public can't", async () => {
+  await db.exec("reset role");
+  rosterEvent = (await one(`insert into public.events (org_id, slug, title, starts_at, status) values ($1, 'roster-event-ij90', 'Roster Event', now() + interval '2 hours', 'published') returning id`, [org.id])).id;
+  const tt = (await one(`insert into public.ticket_types (event_id, name) values ($1, 'Regular') returning id`, [rosterEvent])).id;
+  await db.exec("set role service_role");
+  for (const [name, phone] of rosterGuests) await db.query(`select public.create_registration($1, $2, $3, $4, '', '{"Transport":"Yes"}', 0, 0)`, [rosterEvent, tt, name, phone]);
+  await db.exec("reset role");
+  await asUser(owner);
+  const roster = (await one(`select public.event_roster($1) as r`, [rosterEvent])).r;
+  assert(roster.length === 3 && roster[0].name === "Ada Eze", JSON.stringify(roster).slice(0, 200));
+  assert(roster.every((e) => /^ARY-/.test(e.code) && /^[a-f0-9]{36}$/.test(e.token) && e.checked_in_at === null && e.answers.Transport === "Yes"), "entry shape");
+  assert(roster[0].phone === "+2348061110001", "organizers get full phone numbers");
+  await asUser(stranger);
+  await expectError(`select public.event_roster($1)`, [rosterEvent], "FORBIDDEN");
+  await db.exec("reset role");
+  await db.exec("set role anon");
+  await expectError(`select public.event_roster($1)`, [rosterEvent], "permission denied");
+  await expectError(`select public.gate_roster('x')`, [], "permission denied");
+});
+
+await test("a gate link downloads the same list with masked phones, and only while it's live", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  rosterGate = await one(`select * from public.create_gate_link($1, 'Roster gate')`, [rosterEvent]);
+  await db.exec("reset role");
+  await db.exec("set role service_role");
+  const roster = (await one(`select public.gate_roster($1) as r`, [rosterGate.token])).r;
+  assert(roster.length === 3 && roster[0].phone === "••••0001" && !JSON.stringify(roster).includes("+2348061110001"), JSON.stringify(roster).slice(0, 250));
+  await expectError(`select public.gate_roster('not-a-real-token')`, [], "FORBIDDEN");
+  const other = await one(`select token from public.tickets where event_id = $1 limit 1`, [freeEvent]);
+  assert(!JSON.stringify(roster).includes(other.token), "another event's tickets leaked into the roster");
+});
+
+await test("synced check-ins: first one wins, repeats are reported, unknown tickets are flagged", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  const roster = (await one(`select public.event_roster($1) as r`, [rosterEvent])).r;
+  const fiveMinAgo = new Date(Date.now() - 5 * 60e3).toISOString();
+  const items = [
+    { lookup: roster[0].token, at: fiveMinAgo },
+    { lookup: roster[1].code.toLowerCase(), at: new Date().toISOString() },
+    { lookup: "ARY-NOSUCH", at: fiveMinAgo },
+  ];
+  const first = (await one(`select public.sync_check_ins($1, $2) as r`, [rosterEvent, JSON.stringify(items)])).r;
+  assert(first.map((x) => x.status).join() === "CHECKED_IN,CHECKED_IN,NOT_FOUND", JSON.stringify(first));
+  assert(Math.abs(new Date(first[0].checked_in_at).getTime() - new Date(fiveMinAgo).getTime()) < 2000, "the scan time from the device should be kept");
+  const again = (await one(`select public.sync_check_ins($1, $2) as r`, [rosterEvent, JSON.stringify(items)])).r;
+  assert(again.map((x) => x.status).join() === "ALREADY,ALREADY,NOT_FOUND", JSON.stringify(again));
+  assert(again[0].checked_in_at === first[0].checked_in_at, "a repeat must not move the original check-in time");
+  const by = await one(`select checked_in_by, checked_in_via from public.tickets where token = $1`, [roster[0].token]);
+  assert(by.checked_in_by === owner && by.checked_in_via === null, `provenance ${JSON.stringify(by)}`);
+  const after = (await one(`select public.event_roster($1) as r`, [rosterEvent])).r;
+  assert(after.filter((e) => e.checked_in_at).length === 2, "roster should now show 2 checked in");
+});
+
+await test("device clocks can't write the future or ancient history; bad input is rejected", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  const roster = (await one(`select public.event_roster($1) as r`, [rosterEvent])).r;
+  const target = roster.find((e) => !e.checked_in_at);
+  const future = (await one(`select public.sync_check_ins($1, $2) as r`, [rosterEvent, JSON.stringify([{ lookup: target.token, at: new Date(Date.now() + 3 * 86400e3).toISOString() }])])).r;
+  assert(new Date(future[0].checked_in_at).getTime() <= Date.now() + 1000, `future clamp: ${future[0].checked_in_at}`);
+  await db.exec("reset role");
+  await db.query(`update public.tickets set checked_in_at = null where token = $1`, [target.token]);
+  await asUser(owner);
+  const ancient = (await one(`select public.sync_check_ins($1, $2) as r`, [rosterEvent, JSON.stringify([{ lookup: target.token, at: "2001-01-01T00:00:00Z" }])])).r;
+  assert(Date.now() - new Date(ancient[0].checked_in_at).getTime() < 2 * 86400e3 + 5000, `ancient clamp: ${ancient[0].checked_in_at}`);
+  await db.exec("reset role");
+  await db.query(`update public.tickets set checked_in_at = null where token = $1`, [target.token]);
+  await asUser(owner);
+  const junk = (await one(`select public.sync_check_ins($1, $2) as r`, [rosterEvent, JSON.stringify([{ lookup: target.token, at: "not a date" }])])).r;
+  assert(junk[0].status === "CHECKED_IN", "an unreadable timestamp falls back to now");
+  await expectError(`select public.sync_check_ins($1, $2)`, [rosterEvent, JSON.stringify(Array.from({ length: 501 }, () => ({ lookup: "x", at: null })))], "TOO_MANY_ITEMS");
+  await expectError(`select public.sync_check_ins($1, '{"lookup":"x"}')`, [rosterEvent], "BAD_ITEMS");
+});
+
+await test("strangers can't sync, and the sync only touches its own event's tickets", async () => {
+  await db.exec("reset role");
+  await asUser(stranger);
+  await expectError(`select public.sync_check_ins($1, '[]')`, [rosterEvent], "FORBIDDEN");
+  await db.exec("reset role");
+  await asUser(owner);
+  const foreign = await db.query(`select token from public.tickets where event_id = $1 and checked_in_at is null limit 1`, [paidEvent]);
+  const token = foreign.rows[0]?.token ?? "no-unchecked-paid-ticket";
+  const res = (await one(`select public.sync_check_ins($1, $2) as r`, [rosterEvent, JSON.stringify([{ lookup: token, at: null }])])).r;
+  assert(res[0].status === "NOT_FOUND", `a ticket from another event matched: ${JSON.stringify(res)}`);
+});
+
+await test("gate syncs record the link, and a revoked or expired link can't sync", async () => {
+  await db.exec("reset role");
+  // the earlier tests checked everyone in; free one ticket for the gate to check in
+  await db.query(`update public.tickets set checked_in_at = null, checked_in_by = null where id = (select id from public.tickets where event_id = $1 order by code limit 1)`, [rosterEvent]);
+  await db.exec("set role service_role");
+  const roster = (await one(`select public.gate_roster($1) as r`, [rosterGate.token])).r;
+  const target = roster.find((e) => !e.checked_in_at);
+  const res = (await one(`select public.gate_sync_check_ins($1, $2) as r`, [rosterGate.token, JSON.stringify([{ lookup: target.token, at: new Date().toISOString() }])])).r;
+  assert(res[0].status === "CHECKED_IN", JSON.stringify(res));
+  const by = await one(`select checked_in_by, checked_in_via from public.tickets where token = $1`, [target.token]);
+  assert(by.checked_in_via === rosterGate.id && by.checked_in_by === null, `provenance ${JSON.stringify(by)}`);
+  await db.exec("reset role");
+  await asUser(owner);
+  await db.query(`select public.revoke_gate_link($1)`, [rosterGate.id]);
+  await db.exec("reset role");
+  await db.exec("set role service_role");
+  await expectError(`select public.gate_sync_check_ins($1, '[]')`, [rosterGate.token], "FORBIDDEN");
+  await expectError(`select public.gate_roster($1)`, [rosterGate.token], "FORBIDDEN");
+});
+
 await test("an organizer who checked in guests, sent a blast and requested a payout can be deleted", async () => {
   await db.exec("reset role");
   // owner has checked a guest in, created a blast, and requested a payout in the tests above

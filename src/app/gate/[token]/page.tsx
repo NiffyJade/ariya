@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Logo } from "@/components/Logo";
 import { Scanner } from "@/app/dashboard/events/[id]/checkin/Scanner";
 import { createAdminClient } from "@/lib/supabase/server";
-import { gateCheckIn } from "./actions";
+import { gateCheckIn, gateGetRoster, gateSyncCheckIns } from "./actions";
 
 // A gate link is a secret: keep it out of search engines and link previews.
 export const metadata: Metadata = { title: "Gate check-in", robots: { index: false, follow: false } };
@@ -23,7 +23,14 @@ export default async function GatePage({ params }: { params: Promise<{ token: st
         <>
           <p className="text-sm text-muted">{link.label}</p>
           <h1 className="mb-4 text-2xl font-bold">{link.event_title}</h1>
-          <Scanner check={gateCheckIn.bind(null, token)} />
+          <Scanner
+            deps={{
+              scope: `gate:${token}`,
+              checkOnline: gateCheckIn.bind(null, token),
+              fetchRoster: gateGetRoster.bind(null, token),
+              syncBatch: gateSyncCheckIns.bind(null, token),
+            }}
+          />
         </>
       ) : (
         <div className="card p-6 text-center">

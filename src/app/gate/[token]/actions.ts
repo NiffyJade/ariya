@@ -1,13 +1,35 @@
 "use server";
 
+import { z } from "zod";
 import { extractLookup, toCheckinResult, type CheckinResult } from "@/lib/checkin";
+import type { RosterEntry, RosterResponse, SyncResponse, SyncResult } from "@/lib/offline-roster";
 import { createAdminClient } from "@/lib/supabase/server";
+
+const TOKEN = /^[a-f0-9]{36}$/;
+const syncItems = z.array(z.object({ lookup: z.string().min(1).max(100), at: z.string().max(40) })).max(500);
 
 // Check-in authorised by a gate link instead of a login. The SQL function re-checks that the
 // link is live (not revoked, not expired, event not cancelled) on every call.
 export async function gateCheckIn(token: string, input: string): Promise<CheckinResult> {
-  if (!/^[a-f0-9]{36}$/.test(token)) return { ok: false, reason: "FORBIDDEN" };
+  if (!TOKEN.test(token)) return { ok: false, reason: "FORBIDDEN" };
   const { data, error } = await createAdminClient().rpc("gate_check_in", { p_token: token, p_lookup: extractLookup(input) });
   if (error) return { ok: false, reason: error.message.includes("FORBIDDEN") ? "FORBIDDEN" : "ERROR" };
   return toCheckinResult(data, { maskPhone: true });
+}
+
+// The guest list for offline check-in, with phone numbers masked to the last 4 digits
+export async function gateGetRoster(token: string): Promise<RosterResponse> {
+  if (!TOKEN.test(token)) return { ok: false, reason: "FORBIDDEN" };
+  const { data, error } = await createAdminClient().rpc("gate_roster", { p_token: token });
+  if (error) return { ok: false, reason: error.message.includes("FORBIDDEN") ? "FORBIDDEN" : "ERROR" };
+  return { ok: true, roster: data as RosterEntry[] };
+}
+
+export async function gateSyncCheckIns(token: string, items: { lookup: string; at: string }[]): Promise<SyncResponse> {
+  if (!TOKEN.test(token)) return { ok: false, reason: "FORBIDDEN" };
+  const parsed = syncItems.safeParse(items);
+  if (!parsed.success) return { ok: false, reason: "ERROR" };
+  const { data, error } = await createAdminClient().rpc("gate_sync_check_ins", { p_token: token, p_items: parsed.data });
+  if (error) return { ok: false, reason: error.message.includes("FORBIDDEN") ? "FORBIDDEN" : "ERROR" };
+  return { ok: true, results: data as SyncResult[] };
 }

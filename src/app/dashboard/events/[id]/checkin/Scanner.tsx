@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { formatEventDate, formatPhone } from "@/lib/format";
-import type { CheckinResult } from "@/lib/checkin";
+import { useOfflineCheckin, type OfflineDeps, type OfflineSnapshot } from "@/lib/offline-checkin-store";
+import type { CheckinResult } from "@/lib/offline-roster";
 
 // Minimal typing for the Barcode Detection API (Chrome on Android, Edge, recent Safari)
 type Detector = { detect: (source: CanvasImageSource) => Promise<{ rawValue: string }[]> };
@@ -12,8 +13,13 @@ declare global {
   }
 }
 
-// `check` is a server action already bound to an event (organizer login) or a gate link.
-export function Scanner({ check }: { check: (input: string) => Promise<CheckinResult> }) {
+const clock = (iso: string) => formatEventDate(iso, { weekday: undefined, year: undefined, month: undefined, day: undefined });
+
+// `deps` are server actions already bound to an event (organizer login) or a gate link. The scanner
+// keeps working without signal: it downloads the guest list while online, checks guests in against it
+// when offline, and syncs the queue later.
+export function Scanner({ deps }: { deps: OfflineDeps }) {
+  const { snapshot, check, dismissNotices } = useOfflineCheckin(deps);
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastScan = useRef<{ value: string; at: number }>({ value: "", at: 0 });
   const [cameraOn, setCameraOn] = useState(false);
@@ -27,6 +33,13 @@ export function Scanner({ check }: { check: (input: string) => Promise<CheckinRe
     () => "BarcodeDetector" in window,
     () => null,
   );
+
+  // Lets the scanner page itself reload with no signal (production only: it would serve stale code in dev)
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
 
   const submit = useCallback(
     (value: string) => {
@@ -84,6 +97,8 @@ export function Scanner({ check }: { check: (input: string) => Promise<CheckinRe
 
   return (
     <div className="space-y-4">
+      <StatusBar snapshot={snapshot} onDismiss={dismissNotices} />
+
       {supported && (
         <div className="card overflow-hidden">
           {cameraOn ? (
@@ -114,23 +129,67 @@ export function Scanner({ check }: { check: (input: string) => Promise<CheckinRe
       </form>
 
       {pending && <p className="text-center text-sm text-muted">Checking…</p>}
-      {result && !pending && <ResultCard result={result} />}
+      {result && !pending && <ResultCard result={result} rosterAt={snapshot.rosterAt} />}
     </div>
   );
 }
 
-function ResultCard({ result }: { result: CheckinResult }) {
-  if (!result.ok) {
-    return (
-      <div className="rounded-xl bg-danger p-5 text-white">
-        <p className="text-xl font-bold">{result.reason === "NOT_FOUND" ? "Ticket not found" : result.reason === "FORBIDDEN" ? "No access" : "Couldn't check in"}</p>
-        <p className="text-sm opacity-90">
-          {result.reason === "NOT_FOUND"
-            ? "This ticket isn't for this event, or the code is wrong."
-            : result.reason === "FORBIDDEN"
-              ? "This gate link was turned off or has expired. Ask the organizer for a new one."
-              : "Something went wrong. Check your connection and try again."}
+function StatusBar({ snapshot: s, onDismiss }: { snapshot: OfflineSnapshot; onDismiss: () => void }) {
+  if (!s.ready) return null;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  return (
+    <div className="space-y-2" aria-live="polite">
+      {s.revoked ? (
+        <p className="rounded-lg bg-red-50 p-3 text-sm text-danger" role="status" data-testid="status">
+          This link was turned off, so the guest list was removed from this device. Ask the organizer for a new link.
+          {s.queued > 0 && ` ${plural(s.queued, "check-in")} made earlier could not be sent.`}
         </p>
+      ) : s.reachable ? (
+        <p className="rounded-lg bg-brand-soft p-3 text-sm text-brand-dark" role="status" data-testid="status">
+          <strong>Online.</strong>{" "}
+          {s.rosterSize > 0 ? `Guest list on this device: ${plural(s.rosterSize, "guest")}${s.rosterAt ? ` (updated ${clock(s.rosterAt)})` : ""}.` : "Downloading the guest list…"}
+          {s.queued > 0 ? ` Sending ${plural(s.queued, "check-in")}…` : s.rosterSize > 0 ? " Everything is synced." : ""}
+        </p>
+      ) : (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status" data-testid="status">
+          <strong>Offline.</strong>{" "}
+          {s.rosterSize > 0
+            ? `Checking guests in from the list on this device (${plural(s.rosterSize, "guest")}${s.rosterAt ? `, updated ${clock(s.rosterAt)}` : ""}).`
+            : "There is no guest list on this device yet. Connect to the internet once to download it."}
+          {s.queued > 0 && ` ${plural(s.queued, "check-in")} will be sent when you're back online.`}
+        </p>
+      )}
+      {!s.storageOk && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">This browser couldn&apos;t save the guest list. Keep this page open, and don&apos;t switch to private browsing.</p>
+      )}
+      {(s.conflicts.length > 0 || s.unknown.length > 0) && (
+        <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="notices">
+          {s.conflicts.length > 0 && (
+            <p>
+              <strong>{plural(s.conflicts.length, "guest")}</strong> had already been checked in at another gate: {s.conflicts.map((c) => c.name).join(", ")}.
+            </p>
+          )}
+          {s.unknown.length > 0 && <p>The server didn&apos;t recognise {s.unknown.join(", ")}.</p>}
+          <button type="button" className="mt-1 font-semibold underline" onClick={onDismiss}>Dismiss</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ResultCard({ result, rosterAt }: { result: CheckinResult; rosterAt: string | null }) {
+  if (!result.ok) {
+    const title = { NOT_FOUND: "Ticket not found", NOT_ON_DEVICE: "Not on this device's list", FORBIDDEN: "No access", ERROR: "Couldn't check in" }[result.reason];
+    const detail = {
+      NOT_FOUND: "This ticket isn't for this event, or the code is wrong.",
+      NOT_ON_DEVICE: `${rosterAt ? `This device's guest list is from ${clock(rosterAt)}. ` : ""}If they registered recently, connect once to refresh. Otherwise check the code and try again.`,
+      FORBIDDEN: "This gate link was turned off or has expired. Ask the organizer for a new one.",
+      ERROR: "Something went wrong. Check your connection and try again.",
+    }[result.reason];
+    return (
+      <div className={`rounded-xl p-5 text-white ${result.reason === "NOT_ON_DEVICE" ? "bg-gold" : "bg-danger"}`}>
+        <p className="text-xl font-bold">{title}</p>
+        <p className="text-sm opacity-90">{detail}</p>
       </div>
     );
   }

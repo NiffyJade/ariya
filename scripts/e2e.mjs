@@ -182,6 +182,63 @@ try {
   await org.waitForFunction(() => /already checked in/i.test(document.body.innerText), { timeout: 30000 });
   step("second scan of the same ticket is flagged", true);
 
+  // ---------- Offline check-in: organizer's device ----------
+  const waitText = (page, re, timeout = 40000) => page.waitForFunction((src, flags) => new RegExp(src, flags).test(document.body.innerText), { timeout }, re.source, re.flags);
+  const typeCode = async (page, code) => {
+    await page.type('input[placeholder^="Ticket code"]', code);
+    await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Check in").click());
+  };
+  await sql`update public.events set capacity = 30 where id = ${eventId}`; // the sold-out test is done; make room
+  const [{ id: regularId }] = await sql`select id from public.ticket_types where event_id = ${eventId} and name = 'Regular'`;
+  const extra = ["Offline Alpha", "Offline Bravo", "Gate Delta", "Gate Echo"];
+  const register2 = async (name, n) => sql`select public.create_registration(${eventId}, ${regularId}, ${name}, ${"+234807000000" + n}, '', '{}'::jsonb, 0, 0)`;
+  for (const [i, name] of extra.entries()) await register2(name, i + 1);
+  const codeOf = async (name) => (await sql`select t.code from public.tickets t join public.registrations r on r.id = t.registration_id where r.event_id = ${eventId} and r.full_name = ${name}`)[0].code;
+  const ticketRow = async (code) => (await sql`select checked_in_at, checked_in_by, checked_in_via from public.tickets where code = ${code}`)[0];
+  const codes = Object.fromEntries(await Promise.all(extra.map(async (n) => [n, await codeOf(n)])));
+
+  await org.goto(`${APP}/dashboard/events/${eventId}/checkin`, { waitUntil: "networkidle2" });
+  await waitText(org, /Guest list on this device: [0-9]+ guests/);
+  const onlineStatus = await org.$eval('[data-testid="status"]', (el) => el.innerText);
+  step("the scanner downloads the guest list while online (6 ticketed guests)", /Online/.test(onlineStatus) && /: 6 guests/.test(onlineStatus), onlineStatus);
+
+  await org.setOfflineMode(true);
+  await waitText(org, /Offline\./);
+  await typeCode(org, codes["Offline Alpha"]);
+  await waitText(org, /welcome!/i);
+  const alphaText = await text(org);
+  step("OFFLINE: a guest is welcomed from the list on the device and the scan is queued", /Offline Alpha/.test(alphaText) && /1 check-in will be sent/.test(alphaText), alphaText.slice(0, 400));
+  step("OFFLINE: nothing reached the server yet", (await ticketRow(codes["Offline Alpha"])).checked_in_at === null);
+  await org.screenshot({ path: shots + "8a-offline-checkin.png" });
+  await typeCode(org, codes["Offline Alpha"]);
+  await waitText(org, /already checked in/i);
+  step("OFFLINE: scanning the same ticket again is flagged, not queued twice", /1 check-in will be sent/.test(await text(org)));
+  await typeCode(org, "ARY-ZZZZZZ");
+  await waitText(org, /not on this device/i);
+  step("OFFLINE: an unknown ticket says it is not on the device's list", true);
+  await typeCode(org, codes["Offline Bravo"]);
+  await waitText(org, /Offline Bravo/);
+  step("OFFLINE: a second guest is queued (2 waiting)", /2 check-ins will be sent/.test(await text(org)));
+  // Meanwhile another gate (with signal) checks Bravo in first
+  await sql`update public.tickets set checked_in_at = now() - interval '3 minutes' where code = ${codes["Offline Bravo"]}`;
+
+  await org.setOfflineMode(false);
+  await waitText(org, /Everything is synced/);
+  const alpha = await ticketRow(codes["Offline Alpha"]);
+  const bravo = await ticketRow(codes["Offline Bravo"]);
+  step("BACK ONLINE: the queued check-in reached the server, recorded under the organizer", !!alpha.checked_in_at && alpha.checked_in_by === userId, JSON.stringify(alpha));
+  step("BACK ONLINE: the scan time is when it happened, not when it synced", Date.now() - new Date(alpha.checked_in_at).getTime() > 3000);
+  step("BACK ONLINE: the other gate's earlier check-in wins and is not overwritten", bravo.checked_in_by === null && Date.now() - new Date(bravo.checked_in_at).getTime() > 2 * 60 * 1000, JSON.stringify(bravo));
+  const notices = await org.$eval('[data-testid="notices"]', (el) => el.innerText).catch(() => "");
+  step("BACK ONLINE: the device reports the conflict by guest name", /already been checked in at another gate/.test(notices) && /Offline Bravo/.test(notices), notices);
+  await org.screenshot({ path: shots + "8b-synced-conflict.png" });
+  await register2("Late Foxtrot", 9); // registers after the list was downloaded
+  const foxtrotCode = await codeOf("Late Foxtrot");
+  await typeCode(org, foxtrotCode);
+  await waitText(org, /Late Foxtrot/);
+  const foxtrot = await ticketRow(foxtrotCode);
+  step("ONLINE: a guest not on the device's list is checked in through the server", !!foxtrot.checked_in_at && foxtrot.checked_in_by === userId, JSON.stringify(foxtrot));
+
   // ---------- Gate link: a volunteer with no account ----------
   await org.goto(`${APP}/dashboard/events/${eventId}/gate`, { waitUntil: "networkidle2" });
   await org.type('input[name="label"]', "Main gate");
@@ -205,6 +262,47 @@ try {
   await volunteer.screenshot({ path: shots + "7c-gate-checkin.png" });
   const [via] = await sql`select checked_in_via, checked_in_by from public.tickets where code = ${fourthCode}`;
   step("check-in is recorded as done through the gate link", !!via.checked_in_via && via.checked_in_by === null, JSON.stringify(via));
+  // ---------- Offline check-in: a volunteer's phone on a gate link ----------
+  await waitText(volunteer, /Guest list on this device: [0-9]+ guests/);
+  await volunteer.setOfflineMode(true);
+  await waitText(volunteer, /Offline\./);
+  await typeCode(volunteer, codes["Gate Delta"]);
+  await waitText(volunteer, /welcome!/i);
+  const deltaText = await text(volunteer);
+  step("GATE OFFLINE: a volunteer checks a guest in from the device's list; phone stays masked", /Gate Delta/.test(deltaText) && deltaText.includes("••••0003") && !deltaText.includes("807000000"), deltaText.slice(0, 300));
+  step("GATE OFFLINE: not on the server yet", (await ticketRow(codes["Gate Delta"])).checked_in_at === null);
+  await volunteer.setOfflineMode(false);
+  await waitText(volunteer, /Everything is synced/);
+  const delta = await ticketRow(codes["Gate Delta"]);
+  step("GATE BACK ONLINE: synced and recorded against the gate link, not a person", !!delta.checked_in_at && !!delta.checked_in_via && delta.checked_in_by === null, JSON.stringify(delta));
+
+  // Reload with no signal: needs the service worker (production builds only)
+  const swTarget = browser.targets().find((t) => t.type() === "service_worker" && t.url().startsWith(APP));
+  if (!swTarget) {
+    console.log("  skip GATE OFFLINE RELOAD: no service worker (only registered in production builds)");
+  } else {
+    try {
+      await volunteer.reload({ waitUntil: "networkidle2" }); // controlled by the worker now: it caches the page and its scripts
+      await waitText(volunteer, /Guest list on this device/);
+      const sw = await swTarget.createCDPSession();
+      await sw.send("Network.enable");
+      await sw.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      await volunteer.setOfflineMode(true);
+      await volunteer.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
+      await waitText(volunteer, /Offline\./);
+      step("GATE OFFLINE RELOAD: the scanner page loads with no signal and remembers the guest list", /Checking guests in from the list on this device/.test(await text(volunteer)), (await text(volunteer)).slice(0, 300));
+      await typeCode(volunteer, codes["Gate Echo"]);
+      await waitText(volunteer, /Gate Echo/);
+      await volunteer.screenshot({ path: shots + "8c-offline-reload.png" });
+      await sw.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      await volunteer.setOfflineMode(false);
+      await waitText(volunteer, /Everything is synced/);
+      step("GATE OFFLINE RELOAD: a check-in made after the reload synced when signal returned", !!(await ticketRow(codes["Gate Echo"])).checked_in_at);
+    } catch (err) {
+      step("GATE OFFLINE RELOAD works", false, String(err.message).slice(0, 300));
+    }
+  }
+
   const dashAttempt = await volunteer.goto(`${APP}/dashboard`, { waitUntil: "networkidle2" });
   step("the link gives no access to the dashboard", volunteer.url().includes("/login"), `${dashAttempt.status()} ${volunteer.url()}`);
 
@@ -243,6 +341,10 @@ try {
   const hj = await health.json();
   step("/api/health reports the database and the scheduler's last tick", hj.database === true && "lastTickAgeSeconds" in hj.scheduler && health.status === (hj.ok ? 200 : 503), JSON.stringify(hj));
 
+  // Guests added straight in the database skip the "deliver now" step the app does after a signup; the
+  // scheduler delivers them on its next tick, so trigger one the way it does
+  if (process.env.CRON_SECRET) await fetch(`${APP}/api/cron/tick`, { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } }).catch(() => {});
+
   // ---------- Automation outbox ----------
   let rows = [];
   for (let i = 0; i < 20; i++) {
@@ -251,7 +353,7 @@ try {
     await sleep(2000);
   }
   const summary = rows.map((r) => `${r.event_type}:${r.status}`).join(", ");
-  step("outbox queued event.published + 2x registration.confirmed", rows.filter((r) => r.event_type === "event.published").length === 1 && rows.filter((r) => r.event_type === "registration.confirmed").length === 2, summary);
+  step("outbox queued event.published + a registration.confirmed per guest", rows.filter((r) => r.event_type === "event.published").length === 1 && rows.filter((r) => r.event_type === "registration.confirmed").length === 2 + extra.length + 1, summary);
   step("all outbox rows delivered to the live n8n (status sent)", rows.length >= 3 && rows.every((r) => r.status === "sent"), `${summary} ${rows.map((r) => r.last_error).filter(Boolean).join(" ")}`);
 } catch (err) {
   step("test run completed without an exception", false, err.stack?.split("\n").slice(0, 4).join(" | "));

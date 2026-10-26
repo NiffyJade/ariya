@@ -1,16 +1,7 @@
-export type CheckinResult =
-  | { ok: true; alreadyCheckedIn: boolean; checkedInAt: string; code: string; guest: { name: string; phone: string }; answers: Record<string, string> }
-  | { ok: false; reason: "NOT_FOUND" | "FORBIDDEN" | "ERROR" };
-
-// Accepts a ticket URL (from the QR), a raw token, or a short code like ARY-7K3P9Q
-export function extractLookup(input: string) {
-  const trimmed = input.trim();
-  const fromUrl = trimmed.match(/\/t\/([a-f0-9]{36})/i);
-  if (fromUrl) return fromUrl[1].toLowerCase();
-  const code = trimmed.toUpperCase().replace(/\s+/g, "");
-  if (/^[23456789A-HJ-NP-Z]{6}$/.test(code)) return `ARY-${code}`;
-  return trimmed;
-}
+// One definition shared by the server and the gate device (see offline-roster.ts)
+export { extractLookup } from "./offline-roster";
+export type { CheckinResult } from "./offline-roster";
+import type { CheckinResult } from "./offline-roster";
 
 // Shape returned by the check_in / gate_check_in SQL functions
 type CheckinRow = {
