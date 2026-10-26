@@ -15,6 +15,10 @@ Next.js 16 on Vercel · Supabase (Postgres, Auth) · Flutterwave · n8n (email v
 - Organizer dashboard: guests, payment status, check-in rate, earnings, CSV export (Excel-safe)
 - n8n automation through a signed, retried event outbox
 
+## Gate links (Phase 3, started)
+
+Organizers create a revocable link per gate or volunteer team (Event → Gate links). Whoever opens `/gate/[token]` can scan tickets for that one event with no account; guests' phone numbers are masked to the last 4 digits server-side. Links expire a day after the event, die immediately when turned off, and die if the event is cancelled. Check-ins made this way are recorded against the link.
+
 ## What's in Phase 2
 
 - Automatic reminders 1 week, 1 day and 2 hours before each event (SMS, plus email when the guest gave one); each window runs once per event

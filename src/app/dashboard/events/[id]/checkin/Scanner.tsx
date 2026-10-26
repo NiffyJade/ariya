@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { formatEventDate, formatPhone } from "@/lib/format";
-import { checkIn, type CheckinResult } from "./actions";
+import type { CheckinResult } from "@/lib/checkin";
 
 // Minimal typing for the Barcode Detection API (Chrome on Android, Edge, recent Safari)
 type Detector = { detect: (source: CanvasImageSource) => Promise<{ rawValue: string }[]> };
@@ -12,7 +12,8 @@ declare global {
   }
 }
 
-export function Scanner({ eventId }: { eventId: string }) {
+// `check` is a server action already bound to an event (organizer login) or a gate link.
+export function Scanner({ check }: { check: (input: string) => Promise<CheckinResult> }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastScan = useRef<{ value: string; at: number }>({ value: "", at: 0 });
   const [cameraOn, setCameraOn] = useState(false);
@@ -30,12 +31,12 @@ export function Scanner({ eventId }: { eventId: string }) {
   const submit = useCallback(
     (value: string) => {
       startTransition(async () => {
-        const res = await checkIn(eventId, value);
+        const res = await check(value);
         setResult(res);
         if ("vibrate" in navigator) navigator.vibrate(res.ok && !res.alreadyCheckedIn ? 80 : [60, 60, 60]);
       });
     },
-    [eventId],
+    [check],
   );
 
   useEffect(() => {
@@ -122,9 +123,13 @@ function ResultCard({ result }: { result: CheckinResult }) {
   if (!result.ok) {
     return (
       <div className="rounded-xl bg-danger p-5 text-white">
-        <p className="text-xl font-bold">{result.reason === "NOT_FOUND" ? "Ticket not found" : "Couldn't check in"}</p>
+        <p className="text-xl font-bold">{result.reason === "NOT_FOUND" ? "Ticket not found" : result.reason === "FORBIDDEN" ? "No access" : "Couldn't check in"}</p>
         <p className="text-sm opacity-90">
-          {result.reason === "NOT_FOUND" ? "This ticket isn't for this event, or the code is wrong." : "You may not have access to this event. Try again."}
+          {result.reason === "NOT_FOUND"
+            ? "This ticket isn't for this event, or the code is wrong."
+            : result.reason === "FORBIDDEN"
+              ? "This gate link was turned off or has expired. Ask the organizer for a new one."
+              : "Something went wrong. Check your connection and try again."}
         </p>
       </div>
     );

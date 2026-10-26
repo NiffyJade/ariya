@@ -444,6 +444,82 @@ await test("strangers can't withdraw or see payout data", async () => {
   assert(rows.rows.length === 0 && accts.rows.length === 0, "payout data leaked");
 });
 
+// --- Phase 3: gate links ----------------------------------------------------
+let gate;
+await test("owner creates a gate link that expires 24h after the event window", async () => {
+  await asUser(owner);
+  const row = await one(`select * from public.create_gate_link($1, 'Main gate')`, [freeEvent]);
+  gate = row;
+  assert(/^[a-f0-9]{36}$/.test(row.token) && row.label === "Main gate", JSON.stringify(row));
+  const ev = await one(`select starts_at, ends_at from public.events where id = $1`, [freeEvent]);
+  const expected = new Date(ev.ends_at ?? new Date(new Date(ev.starts_at).getTime() + 12 * 3600e3)).getTime() + 24 * 3600e3;
+  assert(Math.abs(new Date(row.expires_at).getTime() - expected) < 5000, `expires_at ${row.expires_at}`);
+});
+
+await test("only owners/admins can create, list or revoke gate links", async () => {
+  await asUser(stranger);
+  await expectError(`select public.create_gate_link($1, 'Evil')`, [freeEvent], "FORBIDDEN");
+  await expectError(`select public.revoke_gate_link($1)`, [gate.id], "FORBIDDEN");
+  assert((await db.query(`select id from public.gate_links`)).rows.length === 0, "stranger can list gate links");
+  await db.exec("reset role");
+  await db.exec("set role anon");
+  await expectError(`select public.create_gate_link($1, 'x')`, [freeEvent], "permission denied");
+  assert((await db.query(`select id from public.gate_links`)).rows.length === 0, "anon can list gate links");
+  await asUser(owner);
+  assert((await db.query(`select id from public.gate_links`)).rows.length >= 1, "owner can't list their own links");
+  await expectError(`select public.create_gate_link($1, '   ')`, [freeEvent], "LABEL_REQUIRED");
+});
+
+await test("gate_check_in can't be called by browsers, only by the server", async () => {
+  await db.exec("set role anon");
+  await expectError(`select public.gate_check_in($1, 'x')`, [gate.token], "permission denied");
+  await db.exec("reset role");
+  await asUser(owner);
+  await expectError(`select public.gate_check_in($1, 'x')`, [gate.token], "permission denied");
+  await expectError(`select * from public.gate_link_event($1)`, [gate.token], "permission denied");
+});
+
+await test("a gate link checks guests in for its own event only, and flags repeats", async () => {
+  await db.exec("set role service_role");
+  const ticket = await one(`select t.code, t.token, t.id from public.tickets t join public.registrations r on r.id = t.registration_id where r.phone = '+2348091112222' and t.event_id = $1`, [freeEvent]);
+  const first = (await one(`select public.gate_check_in($1, $2) as r`, [gate.token, ticket.code.toLowerCase()])).r;
+  assert(first.ok && !first.already_checked_in && first.guest.name === "Guest Two", JSON.stringify(first));
+  const second = (await one(`select public.gate_check_in($1, $2) as r`, [gate.token, ticket.token])).r;
+  assert(second.ok && second.already_checked_in === true, JSON.stringify(second));
+  const via = await one(`select checked_in_via, checked_in_by from public.tickets where id = $1`, [ticket.id]);
+  assert(via.checked_in_via === gate.id && via.checked_in_by === null, `provenance ${JSON.stringify(via)}`);
+  const used = await one(`select last_used_at from public.gate_links where id = $1`, [gate.id]);
+  assert(used.last_used_at, "last_used_at not stamped");
+  // A paid-event ticket is not valid at this event's gate
+  const other = await one(`select t.token from public.tickets t where t.event_id = $1 limit 1`, [paidEvent]);
+  const miss = (await one(`select public.gate_check_in($1, $2) as r`, [gate.token, other.token])).r;
+  assert(miss.ok === false && miss.reason === "NOT_FOUND", JSON.stringify(miss));
+  await expectError(`select public.gate_check_in('not-a-real-token', $1)`, [ticket.code], "FORBIDDEN");
+});
+
+await test("revoked and expired gate links stop working", async () => {
+  await asUser(owner);
+  const row = await one(`select * from public.create_gate_link($1, 'Side gate')`, [freeEvent]);
+  await db.query(`select public.revoke_gate_link($1)`, [row.id]);
+  await db.exec("reset role");
+  await db.exec("set role service_role");
+  await expectError(`select public.gate_check_in($1, 'ARY-AAAAAA')`, [row.token], "FORBIDDEN");
+  await db.exec("reset role");
+  await asUser(owner);
+  const row2 = await one(`select * from public.create_gate_link($1, 'Back gate')`, [freeEvent]);
+  await db.exec("reset role");
+  await db.query(`update public.gate_links set expires_at = now() - interval '1 minute' where id = $1`, [row2.id]);
+  await db.exec("set role service_role");
+  await expectError(`select public.gate_check_in($1, 'ARY-AAAAAA')`, [row2.token], "FORBIDDEN");
+  // Cancelling the event also kills its links
+  await db.exec("reset role");
+  await db.query(`update public.events set status = 'cancelled' where id = $1`, [freeEvent]);
+  await db.exec("set role service_role");
+  await expectError(`select public.gate_check_in($1, 'ARY-AAAAAA')`, [gate.token], "FORBIDDEN");
+  await db.exec("reset role");
+  await db.query(`update public.events set status = 'published' where id = $1`, [freeEvent]);
+});
+
 await test("an organizer who checked in guests, sent a blast and requested a payout can be deleted", async () => {
   await db.exec("reset role");
   // owner has checked a guest in, created a blast, and requested a payout in the tests above
