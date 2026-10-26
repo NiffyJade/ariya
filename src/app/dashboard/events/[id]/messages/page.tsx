@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatEventDate } from "@/lib/format";
+import { getHealth } from "@/lib/health";
 import { getWorkspace } from "@/lib/workspace";
 import { Composer } from "./Composer";
 
@@ -17,7 +18,8 @@ export default async function MessagesPage({ params }: { params: Promise<{ id: s
   const { id } = await params;
   const { supabase, canManage } = await getWorkspace();
 
-  const [{ data: event }, { data: blasts }, { data: runs }] = await Promise.all([
+  const [health, { data: event }, { data: blasts }, { data: runs }] = await Promise.all([
+    getHealth(),
     supabase.from("events").select("id, title, starts_at, ticket_types(id, name, sort), questions(label, kind, options, sort)").eq("id", id).single(),
     supabase.from("blasts").select("id, channel, subject, body, recipients, cost, created_at").eq("event_id", id).order("created_at", { ascending: false }),
     supabase.from("reminder_runs").select("kind, recipients, ran_at").eq("event_id", id),
@@ -34,6 +36,12 @@ export default async function MessagesPage({ params }: { params: Promise<{ id: s
     <div className="mx-auto max-w-3xl">
       <Link href={`/dashboard/events/${event.id}`} className="text-sm text-muted hover:text-ink">← {event.title}</Link>
       <h1 className="mb-6 mt-2 text-2xl font-bold">Messages</h1>
+
+      {health.scheduler.stale && (
+        <p className="mb-6 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">
+          Automatic reminders are running late{health.scheduler.lastTickAgeSeconds !== null ? ` (the scheduler last ran ${Math.round(health.scheduler.lastTickAgeSeconds / 60)} minutes ago)` : ""}. Nothing is lost: messages wait in a queue and go out as soon as it resumes.
+        </p>
+      )}
 
       <section className="card p-5">
         <h2 className="font-semibold">Automatic reminders</h2>

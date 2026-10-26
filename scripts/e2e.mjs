@@ -238,6 +238,11 @@ try {
   step("guests who registered can still open their ticket afterwards", /ARY-/.test(await text(guest)) && /Chinedu Okeke/.test(await text(guest)));
   await guest.screenshot({ path: shots + "9-ended.png" });
 
+  // ---------- Health endpoint (for uptime monitors) ----------
+  const health = await fetch(`${APP}/api/health`);
+  const hj = await health.json();
+  step("/api/health reports the database and the scheduler's last tick", hj.database === true && "lastTickAgeSeconds" in hj.scheduler && health.status === (hj.ok ? 200 : 503), JSON.stringify(hj));
+
   // ---------- Automation outbox ----------
   let rows = [];
   for (let i = 0; i < 20; i++) {
