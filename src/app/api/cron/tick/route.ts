@@ -17,5 +17,11 @@ export async function GET(request: NextRequest) {
   if (nudges.error) console.error("queue_payment_nudges failed", nudges.error);
 
   const delivery = await flushOutbox({ budgetMs: 45_000 });
-  return NextResponse.json({ reminders: reminders.data ?? 0, nudges: nudges.data ?? 0, ...delivery });
+  const result = { reminders: reminders.data ?? 0, nudges: nudges.data ?? 0, ...delivery };
+
+  // Proof of life for whoever is watching the scheduler; never let it break the tick itself
+  const beat = await admin.from("system_heartbeat").upsert({ name: "cron-tick", last_at: new Date().toISOString(), detail: result });
+  if (beat.error) console.error("heartbeat failed", beat.error);
+
+  return NextResponse.json(result);
 }
