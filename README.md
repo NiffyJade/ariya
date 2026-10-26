@@ -64,7 +64,10 @@ Rules that keep it correct:
 4. **n8n**: fill the n8n, Resend and Termii lines in `.env.local`, then run `npm run deploy:n8n`. It creates the credentials, injects the signing secret and sender settings, creates/updates and activates the **Ariya events** workflow, and pings it (signed → 200, forged → rejected). No n8n env vars or builtin modules are needed, so it works on locked-down hosts like Hugging Face Spaces. Channels without keys are skipped, not failed.
    - Manual alternative: import `n8n/ariya-events.workflow.json`, create the Header Auth credential "Resend API key" (`Authorization: Bearer re_...`) and the Custom Auth credential "Termii API key" (`{"body":{"api_key":"..."}}`), and set `ARIYA_SIGNING_SECRET`, `ARIYA_FROM_EMAIL`, `ARIYA_OPS_EMAIL`, `TERMII_SENDER_ID` as n8n env vars.
 5. **Run**: `npm install && npm run dev`.
-6. **Deploy**: Vercel. `vercel.json` runs `/api/cron/tick` every 5 minutes (reminders, nudges, outbox retries); that needs a Pro plan, since Hobby only allows daily crons. On Hobby, point a free external pinger at it with `Authorization: Bearer $CRON_SECRET`.
+6. **Deploy to Vercel**: `vercel link`, add the env vars (everything in `.env.example` except `SUPABASE_DB_URL`, which the deployed app never needs; mark secrets sensitive), set `NEXT_PUBLIC_APP_URL` to the production address, then `vercel deploy --prod`. A project's first deployment becomes production automatically. Live: https://ariya-pied.vercel.app
+7. **Scheduled job on the free Hobby plan**: Vercel Hobby only allows daily crons, so `vercel.json` runs `/api/cron/tick` once a day as a safety net, and `npm run deploy:n8n-cron -- https://your-app.vercel.app` creates an n8n workflow that calls it every 5 minutes (reminders, payment nudges, message retries). If the n8n host sleeps (free Hugging Face Spaces do), also point a free pinger such as cron-job.org at `/api/cron/tick` with the header `Authorization: Bearer <CRON_SECRET>`. On Vercel Pro, set the cron back to `*/5 * * * *` and drop the n8n workflow.
+8. **Supabase Auth → URL Configuration**: set Site URL to the production address and add `<address>/auth/callback` to the redirect URLs, or verification emails will point at localhost.
+9. **Flutterwave webhook**: `<address>/api/webhooks/flutterwave`, secret hash = `FLW_WEBHOOK_HASH`.
 
 ## Processing payouts (ops)
 

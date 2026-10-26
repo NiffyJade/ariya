@@ -15,7 +15,8 @@
     "deploy:n8n": "node --env-file=.env.local scripts/deploy-n8n.mjs",
     "db:bundle": "node scripts/db-bundle.mjs",
     "test:e2e": "node --env-file=.env.local scripts/e2e.mjs",
-    "test:e2e:paid": "node --env-file=.env.local scripts/e2e-paid.mjs"
+    "test:e2e:paid": "node --env-file=.env.local scripts/e2e-paid.mjs",
+    "deploy:n8n-cron": "node --env-file=.env.local scripts/deploy-n8n-cron.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
