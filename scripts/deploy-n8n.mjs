@@ -74,6 +74,7 @@ const replacements = {
   __ARIYA_FROM_EMAIL__: env.ARIYA_FROM_EMAIL || "Ariya <onboarding@resend.dev>",
   __ARIYA_OPS_EMAIL__: env.ARIYA_OPS_EMAIL || "",
   __TERMII_SENDER_ID__: env.TERMII_SENDER_ID || "",
+  __ARIYA_EMAIL_ALLOWLIST__: env.ARIYA_EMAIL_ALLOWLIST || "",
   // "none" (not empty) so the node doesn't fall back to sms,email
   __ARIYA_CHANNELS__: channels.join(",") || "none",
 };

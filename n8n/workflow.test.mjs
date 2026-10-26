@@ -91,6 +91,17 @@ test("unconfigured channels are skipped, not failed", () => {
   assert(noEmailGuest.length === 1 && noEmailGuest[0].channel === "none", "should respond with no-op");
 });
 
+test("email allowlist: addresses outside it are skipped quietly, not failed", () => {
+  const limited = embedded.replace("'__ARIYA_EMAIL_ALLOWLIST__'", "'Owner@Example.com, other@example.com'");
+  const data = { registration_id: "r12", guest: { ...guest, email: "stranger@example.com" }, answers: {}, ticket, event, organizer };
+  const skipped = deliver("registration.confirmed", data, { code: limited });
+  assert(!skipped.some((i) => i.channel === "email") && skipped.some((i) => i.channel === "sms"), JSON.stringify(skipped.map((o) => o.channel)));
+  const allowed = deliver("registration.confirmed", { ...data, registration_id: "r13", guest: { ...guest, email: "OWNER@example.com" } }, { code: limited });
+  assert(allowed.some((i) => i.channel === "email" && i.to === "OWNER@example.com"), "allow-listed address (any case) should still get email");
+  const nolist = deliver("registration.confirmed", { ...data, registration_id: "r14" }, { code: embedded.replace("'__ARIYA_EMAIL_ALLOWLIST__'", "''") });
+  assert(nolist.some((i) => i.channel === "email"), "an empty allowlist means everyone");
+});
+
 test("system.ping is accepted without sending anything", () => {
   const out = deliver("system.ping", {});
   assert(out.length === 1 && out[0].channel === "none", JSON.stringify(out));

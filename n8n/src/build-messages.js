@@ -22,6 +22,10 @@ const smsSender = setting('__TERMII_SENDER_ID__', 'TERMII_SENDER_ID');
 // Channels with credentials configured; messages for other channels are skipped,
 // not failed, so a missing Termii key doesn't make every delivery retry.
 const channels = (setting('__ARIYA_CHANNELS__', 'ARIYA_CHANNELS') || 'sms,email').split(',').map((c) => c.trim());
+// While Resend only has its shared test sender (no verified domain), it refuses every address except
+// the account owner's. List the addresses allowed to receive email; others are skipped, not failed.
+// Leave empty once a domain is verified.
+const emailAllow = setting('__ARIYA_EMAIL_ALLOWLIST__', 'ARIYA_EMAIL_ALLOWLIST').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
 if (!secret) throw new Error('ARIYA_SIGNING_SECRET is not set');
 
 // HMAC-SHA256 in plain JS, since require('crypto') is blocked by default in n8n
@@ -99,7 +103,9 @@ const store = $getWorkflowStaticData('global');
 store.seen = store.seen || [];
 const out = [];
 const sms = (to, text) => channels.includes('sms') && to && out.push({ json: { channel: 'sms', from: smsSender, to: smsTo(to), text } });
-const email = (to, subject, html) => channels.includes('email') && to && out.push({ json: { channel: 'email', from: fromEmail, to, subject, html } });
+const email = (to, subject, html) =>
+  channels.includes('email') && to && (!emailAllow.length || emailAllow.includes(String(to).toLowerCase())) &&
+  out.push({ json: { channel: 'email', from: fromEmail, to, subject, html } });
 
 for (const item of $input.all()) {
   const headers = item.json.headers || {};
