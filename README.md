@@ -85,6 +85,7 @@ npm run build:n8n  # after editing n8n/src/build-messages.js, embeds it into the
 npm run lint && npx tsc --noEmit && npm run build
 npm run test:e2e:paid  # money flows against a local fake Flutterwave (36 checks): start the app with
                        #   FLW_API_BASE=http://localhost:4010 FLW_SECRET_KEY=test-key npm run dev
+npm run test:real-payment  # ONE real Flutterwave TEST-mode payment through the deployed site (sandbox bank transfer); BLOCK_REDIRECT=1 makes only the webhook able to confirm it
 npm run test:e2e   # with `npm run dev` running: real browser, organizer + guest, against the Supabase in .env.local; deletes its own test data
 ```
 

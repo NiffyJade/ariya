@@ -143,9 +143,11 @@ try {
   step("same phone (different format) gets the same ticket, not a duplicate", guest.url().split("?")[0] === ticketUrl, guest.url());
 
   await register(guest, { name: "Bisi Adeyemi", phone: "0813 222 3333", mail: "bisi@example.com", ticket: "VIP" });
+  // With a Flutterwave key the guest is sent to Flutterwave's checkout; without one they get a clear message
   await guest.waitForFunction(() => document.body.innerText.includes("Payment is unavailable") || location.pathname.startsWith("/t/") || location.hostname.includes("flutterwave"), { timeout: 60000 });
   const paidText = await text(guest);
-  step("paid ticket without a Flutterwave key fails gracefully (no crash)", paidText.includes("Payment is unavailable"), paidText.slice(0, 200));
+  const toFlutterwave = new URL(guest.url()).hostname.includes("flutterwave");
+  step(toFlutterwave ? "paid ticket sends the guest to Flutterwave's checkout" : "paid ticket without a Flutterwave key fails gracefully (no crash)", toFlutterwave || paidText.includes("Payment is unavailable"), paidText.slice(0, 200));
 
   await register(guest, { name: "Fourth Guest", phone: "0705 111 4444", ticket: "Regular" });
   await guest.waitForFunction(() => location.pathname.startsWith("/t/"), { timeout: 60000 });

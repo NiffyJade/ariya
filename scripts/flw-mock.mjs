@@ -74,7 +74,9 @@ export function startMock(port = 4010) {
         }
         if (mode === "cancel") return redirect({ status: "cancelled" });
         settle(p, mode);
-        return redirect({ status: p.status, transaction_id: p.id });
+        // Real Flutterwave redirects with status=completed on success (seen against the sandbox);
+        // the app ignores this value and verifies the transaction instead
+        return redirect({ status: p.status === "successful" ? "completed" : p.status, transaction_id: p.id });
       }
       let m;
       if (req.method === "GET" && (m = path.match(/^\/transactions\/([^/]+)\/verify$/)) && m[1] !== "verify_by_reference") {
