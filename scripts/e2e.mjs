@@ -241,6 +241,7 @@ try {
 
   // ---------- Gate link: a volunteer with no account ----------
   await org.goto(`${APP}/dashboard/events/${eventId}/gate`, { waitUntil: "networkidle2" });
+  step("the gate-links page warns that links can save the guest list on a phone", /Only share these links with people you trust/.test(await text(org)) && /saves the guest list/.test(await text(org)));
   await org.type('input[name="label"]', "Main gate");
   await org.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Create link")).click());
   await org.waitForFunction(() => document.body.innerText.includes("Main gate") && !!document.querySelector('input[aria-label="Link for Main gate"]'), { timeout: 30000 });
@@ -326,6 +327,80 @@ try {
   await org.goto(`${APP}/dashboard/credits`, { waitUntil: "networkidle2" });
   await org.screenshot({ path: shots + "8-credits.png" });
   step("no JavaScript errors in the organizer's browser", pageErrors.length === 0, pageErrors.join(" | "));
+
+  // ---------- Planning: vendors, tasks, budget ----------
+  const clickButton = (page, label) => page.evaluate((l) => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim().includes(l)); if (b) b.click(); return !!b; }, label);
+  const pageErrors2 = pageErrors.length;
+
+  await org.goto(`${APP}/dashboard/vendors`, { waitUntil: "networkidle2" });
+  await org.type("#name", "Mama Put Catering");
+  await org.type("#phone", "0803 123 4567");
+  await clickButton(org, "Save vendor");
+  await waitText(org, /Mama Put Catering/);
+  step("a vendor is saved to the workspace", /Catering & drinks/.test(await text(org)) && /Used on 0 costs and 0 tasks/.test(await text(org)), (await text(org)).slice(0, 300));
+
+  await org.goto(`${APP}/dashboard/events/${eventId}/tasks`, { waitUntil: "networkidle2" });
+  await clickButton(org, "Add a starter checklist");
+  await waitText(org, /0 of 12 done/);
+  const starter = await text(org);
+  step("the wedding starter checklist adds 12 tasks; steps already past are due today, not overdue", /aso-ebi/.test(starter) && !/overdue/i.test(starter) && /Due /.test(starter), starter.replace(/\n+/g, " | ").slice(0, 400));
+  step("the starter checklist can't be added twice", (await org.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent.includes("starter checklist")))) === false);
+  await org.type("#title", "Confirm the DJ's set-up time");
+  await org.$eval("#dueOn", (el, v) => { el.value = v; }, tomorrowLagos);
+  await org.type("#assignee", "Tola");
+  await org.select("#vendorId", await org.$eval('#vendorId option:nth-child(2)', (o) => o.value));
+  await clickButton(org, "Add task");
+  await waitText(org, /0 of 13 done/);
+  step("a custom task with a due date, assignee and vendor is added", /Confirm the DJ/.test(await text(org)) && /Tola/.test(await text(org)) && /Mama Put Catering/.test(await text(org)));
+  await org.click('button[aria-label^="Mark done: Agree the date, venue"]');
+  await waitText(org, /1 of 13 done/);
+  step("ticking a task moves it to Done and updates the count", /1 of 13 done/.test(await text(org)) && /Done/.test(await text(org)));
+  await org.reload({ waitUntil: "networkidle2" });
+  step("task progress survives a reload", /1 of 13 done/.test(await text(org)));
+  await org.screenshot({ path: shots + "9a-tasks.png", fullPage: true });
+
+  await org.goto(`${APP}/dashboard/events/${eventId}/budget`, { waitUntil: "networkidle2" });
+  await org.type("#budget", "1000000");
+  await clickButton(org, "Save budget");
+  await waitText(org, /Budget\s*₦1,000,000/i);
+  await org.type("#name", "Catering for 300 guests");
+  await org.type("#estimate", "600000");
+  await org.type("#agreed", "550000");
+  await org.select("#vendorId", await org.$eval('#vendorId option:nth-child(2)', (o) => o.value));
+  await clickButton(org, "Add cost");
+  await waitText(org, /Catering for 300 guests/);
+  const afterCost = await text(org);
+  step("an agreed price counts instead of the estimate (committed ₦550,000, ₦550,000 to pay)", /Committed\s*₦550,000/i.test(afterCost) && /₦550,000 to pay/.test(afterCost) && /Mama Put Catering/.test(afterCost), afterCost.replace(/\n+/g, " | ").slice(0, 400));
+  await org.evaluate(() => [...document.querySelectorAll("summary")].find((x) => x.textContent.includes("Record a payment")).click());
+  await org.type('details input[name="amount"]', "200000");
+  await org.type('details input[name="note"]', "Deposit");
+  await clickButton(org, "Save payment");
+  await waitText(org, /Paid so far\s*₦200,000/i);
+  const afterPayment = await text(org);
+  step("a payment updates paid (₦200,000), to-pay (₦350,000) and the cost's own balance", /Still to pay\s*₦350,000/i.test(afterPayment) && /₦350,000 to pay/.test(afterPayment) && /Deposit/.test(afterPayment), afterPayment.replace(/\n+/g, " | ").slice(0, 500));
+
+  await org.type("#name", "Photographer");
+  await org.type("#estimate", "300000");
+  await clickButton(org, "Add cost");
+  await waitText(org, /Committed\s*₦850,000/i);
+  step("a cost with only an estimate is committed at the estimate (₦550,000 + ₦300,000)", true);
+  await org.type("#name", "Hall hire");
+  await org.type("#agreed", "400000");
+  await clickButton(org, "Add cost");
+  await waitText(org, /over your budget/);
+  step("going over the overall budget is called out (₦1,250,000 vs ₦1,000,000)", /₦250,000 over your budget/.test(await text(org)), (await text(org)).slice(0, 300));
+  await org.screenshot({ path: shots + "9b-budget.png", fullPage: true });
+  await org.evaluate(() => [...[...document.querySelectorAll("article")].find((a) => a.innerText.includes("Hall hire")).querySelectorAll("button")].find((b) => b.textContent.trim() === "Remove cost").click());
+  await waitText(org, /Committed\s*₦850,000/i);
+  step("removing a cost updates the totals and clears the warning", !/over your budget/.test(await text(org)) && !/Hall hire/.test(await text(org)));
+
+  await org.goto(`${APP}/dashboard/vendors`, { waitUntil: "networkidle2" });
+  await waitText(org, /Used on 1 cost and 1 task/);
+  await clickButton(org, "Remove");
+  await waitText(org, /No vendors yet/);
+  await org.goto(`${APP}/dashboard/events/${eventId}/budget`, { waitUntil: "networkidle2" });
+  step("removing a vendor keeps its costs and payments (just without the vendor name)", /Catering for 300 guests/.test(await text(org)) && /Paid so far\s*₦200,000/i.test(await text(org)) && !/Mama Put Catering/.test(await text(org)));
+  step("no JavaScript errors on the planning pages", pageErrors.length === pageErrors2, pageErrors.slice(pageErrors2).join(" | "));
 
   // ---------- The event is over ----------
   await sql`update public.events set starts_at = now() - interval '2 days' where id = ${eventId}`;

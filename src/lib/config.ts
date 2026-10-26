@@ -41,3 +41,87 @@ export const PRESET_QUESTIONS = [
   { key: "plus_one", label: "Are you coming with a plus-one?", kind: "select", options: ["Yes", "No"] },
   { key: "special_needs", label: "Any accessibility needs we should plan for?", kind: "text", options: [] },
 ] as const;
+
+// ---------------------------------------------------------------------------
+// Event planning
+// ---------------------------------------------------------------------------
+export const COST_CATEGORIES = [
+  "Venue",
+  "Catering & drinks",
+  "Cake",
+  "Decor & flowers",
+  "Photo & video",
+  "Music, DJ & MC",
+  "Attire & aso-ebi",
+  "Makeup & gele",
+  "Sound & lighting",
+  "Transport",
+  "Security",
+  "Printing & souvenirs",
+  "Other",
+] as const;
+
+export type StarterTask = { title: string; daysBefore: number };
+
+const GENERAL: StarterTask[] = [
+  { title: "Set the date, venue and budget", daysBefore: 90 },
+  { title: "Share the RSVP link with guests", daysBefore: 60 },
+  { title: "Book the main vendors and pay deposits", daysBefore: 45 },
+  { title: "Follow up guests who haven't RSVP'd", daysBefore: 14 },
+  { title: "Confirm every vendor: time, place and balance due", daysBefore: 7 },
+  { title: "Brief the gate team and share their check-in links", daysBefore: 3 },
+  { title: "Do a venue walk-through and test sound", daysBefore: 1 },
+  { title: "Pay outstanding vendor balances", daysBefore: 0 },
+];
+
+// Starter checklists by event type; due dates are counted back from the event date
+export const STARTER_TASKS: Record<string, StarterTask[]> = {
+  wedding: [
+    { title: "Agree the date, venue and overall budget with both families", daysBefore: 150 },
+    { title: "Book the venue and pay the deposit", daysBefore: 140 },
+    { title: "Book the planner/MC, caterer, photographer and DJ", daysBefore: 120 },
+    { title: "Choose the aso-ebi fabric and place the order", daysBefore: 90 },
+    { title: "Share the RSVP link on the family WhatsApp groups", daysBefore: 75 },
+    { title: "Order the cake, souvenirs and printed programme", daysBefore: 45 },
+    { title: "Fix makeup, gele and outfit fittings", daysBefore: 30 },
+    { title: "Follow up guests who haven't RSVP'd and finalise the seating", daysBefore: 14 },
+    { title: "Confirm every vendor: time, place and balance due", daysBefore: 7 },
+    { title: "Brief the gate and ushering team; share check-in links", daysBefore: 3 },
+    { title: "Venue walk-through, sound check and decor setup plan", daysBefore: 1 },
+    { title: "Pay outstanding vendor balances", daysBefore: 0 },
+  ],
+  birthday: [
+    { title: "Set the date, venue and budget", daysBefore: 45 },
+    { title: "Share the RSVP link with guests", daysBefore: 30 },
+    { title: "Book the caterer, DJ and photographer", daysBefore: 25 },
+    { title: "Order the cake and souvenirs", daysBefore: 14 },
+    { title: "Follow up guests who haven't RSVP'd", daysBefore: 7 },
+    { title: "Confirm vendors and pay balances", daysBefore: 2 },
+    { title: "Set up the venue and test the sound", daysBefore: 0 },
+  ],
+  conference: [
+    { title: "Confirm the date, venue and budget", daysBefore: 90 },
+    { title: "Lock in speakers and moderators", daysBefore: 70 },
+    { title: "Open ticket sales and share the link", daysBefore: 60 },
+    { title: "Book catering, AV and event photography", daysBefore: 45 },
+    { title: "Send speaker briefs and collect their slides", daysBefore: 14 },
+    { title: "Print badges and signage", daysBefore: 7 },
+    { title: "Brief the registration and gate team; share check-in links", daysBefore: 3 },
+    { title: "Tech rehearsal at the venue", daysBefore: 1 },
+    { title: "Pay outstanding vendor balances", daysBefore: 0 },
+  ],
+  church: [
+    { title: "Confirm the programme, date and venue", daysBefore: 45 },
+    { title: "Share the registration link in the congregation groups", daysBefore: 30 },
+    { title: "Arrange sound, projection and the choir", daysBefore: 21 },
+    { title: "Plan feeding and transport for guests", daysBefore: 14 },
+    { title: "Brief the ushers and protocol team; share check-in links", daysBefore: 3 },
+    { title: "Rehearsal and sound check", daysBefore: 1 },
+  ],
+  default: GENERAL,
+};
+STARTER_TASKS.workshop = STARTER_TASKS.conference;
+STARTER_TASKS.hangout = STARTER_TASKS.birthday;
+STARTER_TASKS.other = GENERAL;
+
+export const TASK_STATUS_LABEL = { todo: "To do", doing: "In progress", done: "Done" } as const;

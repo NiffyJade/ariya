@@ -63,3 +63,19 @@ export function slugify(text: string) {
 export function whatsappShareUrl(text: string) {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
+
+// Today's date in Lagos as YYYY-MM-DD (for comparing with `date` columns)
+export function todayLagos() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(new Date());
+}
+
+// "Fri, 30 Oct" for a YYYY-MM-DD date column (noon, so time zones can't shift the day)
+export function formatDay(date: string, withYear = false) {
+  return new Intl.DateTimeFormat("en-NG", { timeZone: TIMEZONE, weekday: "short", day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}) }).format(new Date(`${date}T12:00:00+01:00`));
+}
+
+// A due date counted back from the event's start, in Lagos time
+export function daysBeforeEvent(startsAtIso: string, days: number) {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(new Date(new Date(startsAtIso).getTime() - days * 86_400_000));
+  return day;
+}

@@ -29,10 +29,18 @@ export default async function GateLinksPage({ params }: { params: Promise<{ id: 
     <div className="mx-auto max-w-2xl">
       <Link href={`/dashboard/events/${event.id}`} className="text-sm text-muted hover:text-ink">← {event.title}</Link>
       <h1 className="mt-2 text-2xl font-bold">Gate links</h1>
-      <p className="mb-6 text-sm text-muted">
-        Give each gate or volunteer team their own link. Anyone who opens it can scan tickets for <strong>this event only</strong>, with no account needed. They never see guests&apos; full phone numbers.
-        Turn a link off the moment someone leaves. Links stop working by themselves a day after the event.
+      <p className="mb-4 text-sm text-muted">
+        Give each gate or volunteer team their own link. Anyone who opens it can scan tickets for <strong>this event only</strong>, with no account needed.
+        Links stop working by themselves a day after the event.
       </p>
+      <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="note">
+        <p className="font-semibold">Only share these links with people you trust</p>
+        <ul className="mt-1 list-disc space-y-1 pl-5">
+          <li>So scanning still works when the venue&apos;s network drops, the link&apos;s page saves the <strong>guest list</strong> (names, ticket types and any answers they gave) on that phone. Phone numbers are shortened to the last 4 digits.</li>
+          <li>Turning a link off stops it immediately and removes the list from that phone the next time it connects. A phone that never reconnects keeps what it already saved.</li>
+          <li>Make one link per gate or team and turn it off as soon as that person leaves, so you know who had access.</li>
+        </ul>
+      </div>
 
       <section className="card p-5">
         <h2 className="mb-3 font-semibold">New link</h2>

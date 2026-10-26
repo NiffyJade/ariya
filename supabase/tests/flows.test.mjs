@@ -666,6 +666,95 @@ await test("gate syncs record the link, and a revoked or expired link can't sync
   await expectError(`select public.gate_roster($1)`, [rosterGate.token], "FORBIDDEN");
 });
 
+// --- Planning: vendors, budget, tasks ---------------------------------------
+let staff, planEvent, vendorId, itemId, taskId, strangerVendor;
+await test("owners manage vendors, budget items, payments and tasks", async () => {
+  await db.exec("reset role");
+  staff = (await one(`insert into auth.users (email) values ('staff@example.com') returning id`)).id;
+  await db.query(`insert into public.organization_members (org_id, user_id, role) values ($1, $2, 'staff')`, [org.id, staff]);
+  planEvent = (await one(`insert into public.events (org_id, slug, title, starts_at, status) values ($1, 'plan-event-kl12', 'Plan Event', now() + interval '30 days', 'draft') returning id`, [org.id])).id;
+  await asUser(owner);
+  vendorId = (await one(`insert into public.vendors (org_id, name, category, phone) values ($1, 'Mama Put Catering', 'Catering', '08031234567') returning id`, [org.id])).id;
+  itemId = (await one(`insert into public.budget_items (event_id, vendor_id, name, category, estimated_kobo, actual_kobo) values ($1, $2, 'Jollof and small chops', 'Catering', 50000000, 45000000) returning id`, [planEvent, vendorId])).id;
+  await db.query(`insert into public.budget_payments (item_id, amount_kobo, note) values ($1, 20000000, 'deposit'), ($1, 10000000, 'second part')`, [itemId]);
+  await db.query(`update public.events set budget_kobo = 200000000 where id = $1`, [planEvent]);
+  taskId = (await one(`insert into public.tasks (event_id, vendor_id, title, due_on, assignee) values ($1, $2, 'Confirm menu with caterer', current_date + 7, 'Tola') returning id`, [planEvent, vendorId])).id;
+  const paid = (await one(`select sum(amount_kobo)::bigint s from public.budget_payments where item_id = $1`, [itemId])).s;
+  assert(Number(paid) === 30000000, `paid ${paid}`);
+});
+
+await test("staff can see and progress tasks but can't create or delete them, or touch money", async () => {
+  await db.exec("reset role");
+  await asUser(staff);
+  assert((await db.query(`select id from public.tasks`)).rows.length === 1, "staff should see the task");
+  await db.query(`update public.tasks set status = 'doing' where id = $1`, [taskId]);
+  assert((await one(`select status from public.tasks where id = $1`, [taskId])).status === "doing", "staff couldn't update a task");
+  await expectError(`insert into public.tasks (event_id, title) values ($1, 'Sneaky')`, [planEvent], "row-level security");
+  const del = await db.query(`delete from public.tasks where id = $1 returning id`, [taskId]);
+  assert(del.rows.length === 0, "staff deleted a task");
+  assert((await db.query(`select id from public.vendors`)).rows.length === 0, "staff can read vendors");
+  assert((await db.query(`select id from public.budget_items`)).rows.length === 0, "staff can read the budget");
+  assert((await db.query(`select id from public.budget_payments`)).rows.length === 0, "staff can read payments");
+  await expectError(`insert into public.budget_items (event_id, name) values ($1, 'Free money')`, [planEvent], "row-level security");
+  await expectError(`insert into public.vendors (org_id, name) values ($1, 'Fake')`, [org.id], "row-level security");
+});
+
+await test("strangers see and change nothing", async () => {
+  await db.exec("reset role");
+  await asUser(stranger);
+  for (const t of ["vendors", "budget_items", "budget_payments", "tasks"]) {
+    assert((await db.query(`select 1 from public.${t}`)).rows.length === 0, `stranger can read ${t}`);
+  }
+  await expectError(`insert into public.tasks (event_id, title) values ($1, 'Mine now')`, [planEvent], "row-level security");
+  await expectError(`insert into public.budget_items (event_id, name) values ($1, 'x')`, [planEvent], "row-level security");
+  const upd = await db.query(`update public.tasks set title = 'hacked' where id = $1 returning id`, [taskId]);
+  assert(upd.rows.length === 0, "stranger edited a task");
+  const strangerOrg = (await one(`select id from public.organizations where owner_id = $1`, [stranger])).id;
+  strangerVendor = (await one(`insert into public.vendors (org_id, name) values ($1, 'Eve Events') returning id`, [strangerOrg])).id;
+});
+
+await test("a workspace can't attach another workspace's vendor", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  await expectError(`insert into public.budget_items (event_id, vendor_id, name) values ($1, $2, 'Stolen vendor')`, [planEvent, strangerVendor], "row-level security");
+  await expectError(`insert into public.tasks (event_id, vendor_id, title) values ($1, $2, 'Stolen vendor')`, [planEvent, strangerVendor], "row-level security");
+  await expectError(`update public.tasks set vendor_id = $1 where id = $2`, [strangerVendor, taskId], "row-level security");
+});
+
+await test("amounts are validated: no negative costs, no zero or negative payments", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  await expectError(`insert into public.budget_items (event_id, name, estimated_kobo) values ($1, 'x', -1)`, [planEvent], "check");
+  await expectError(`insert into public.budget_payments (item_id, amount_kobo) values ($1, 0)`, [itemId], "check");
+  await expectError(`insert into public.budget_payments (item_id, amount_kobo) values ($1, -500)`, [itemId], "check");
+  await expectError(`update public.events set budget_kobo = -1 where id = $1`, [planEvent], "check");
+  await expectError(`insert into public.tasks (event_id, title, status) values ($1, 'x', 'finished')`, [planEvent], "check");
+});
+
+await test("task completion time is kept by the database", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  const first = (await one(`update public.tasks set status = 'done' where id = $1 returning completed_at`, [taskId])).completed_at;
+  assert(first, "completed_at not set when done");
+  await new Promise((r) => setTimeout(r, 20));
+  const again = (await one(`update public.tasks set status = 'done', notes = 'saved again' where id = $1 returning completed_at`, [taskId])).completed_at;
+  assert(new Date(again).getTime() === new Date(first).getTime(), "re-saving a done task moved completed_at");
+  const reopened = (await one(`update public.tasks set status = 'todo' where id = $1 returning completed_at`, [taskId])).completed_at;
+  assert(reopened === null, "completed_at not cleared when reopened");
+});
+
+await test("removing a vendor keeps its costs and tasks; removing an event removes its plan", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  await db.query(`delete from public.vendors where id = $1`, [vendorId]);
+  const item = await one(`select vendor_id from public.budget_items where id = $1`, [itemId]);
+  const task = await one(`select vendor_id from public.tasks where id = $1`, [taskId]);
+  assert(item.vendor_id === null && task.vendor_id === null, "cost or task disappeared with the vendor");
+  await db.query(`delete from public.events where id = $1`, [planEvent]);
+  const left = await one(`select (select count(*)::int from public.budget_items where event_id = $1) i, (select count(*)::int from public.budget_payments where item_id = $2) p, (select count(*)::int from public.tasks where event_id = $1) t`, [planEvent, itemId]);
+  assert(left.i === 0 && left.p === 0 && left.t === 0, JSON.stringify(left));
+});
+
 await test("an organizer who checked in guests, sent a blast and requested a payout can be deleted", async () => {
   await db.exec("reset role");
   // owner has checked a guest in, created a blast, and requested a payout in the tests above

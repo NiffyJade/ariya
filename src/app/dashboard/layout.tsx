@@ -13,6 +13,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <Logo href="/dashboard" />
             <nav className="flex gap-4 text-sm font-medium text-muted">
               <Link href="/dashboard" className="hover:text-ink">Events</Link>
+              {canManage && <Link href="/dashboard/vendors" className="hover:text-ink">Vendors</Link>}
               {canManage && <Link href="/dashboard/credits" className="hover:text-ink">Credits</Link>}
               {role === "owner" && <Link href="/dashboard/payouts" className="hover:text-ink">Payouts</Link>}
             </nav>

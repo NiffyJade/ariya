@@ -15,6 +15,12 @@ Next.js 16 on Vercel · Supabase (Postgres, Auth) · Flutterwave · n8n (email v
 - Organizer dashboard: guests, payment status, check-in rate, earnings, CSV export (Excel-safe)
 - n8n automation through a signed, retried event outbox
 
+## Planning: tasks, budget, vendors
+
+- **Tasks** (Event → Plan): a checklist per event with due date, assignee and optional vendor, plus a starter checklist by event type (wedding, birthday, conference/workshop, church, general) counted back from the event date; steps whose date has passed are due today. Every team member sees tasks and can tick them; only owners and admins add or delete.
+- **Budget** (owners and admins only): an overall budget, then costs with an estimate and an optional agreed price, and each payment recorded against them. Totals show committed (agreed price, else estimate), paid and still to pay, flag when you're over budget, and for ticketed events show ticket income after booking fees and what's left after committed costs.
+- **Vendors** (owners and admins only): saved once per workspace and reused on costs and tasks; removing a vendor keeps the costs and payments that used it.
+
 ## Offline check-in
 
 Venues often have weak signal, so the scanner (organizer login or gate link) keeps working without it:
@@ -90,7 +96,7 @@ Rules that keep it correct:
 ## Tests
 
 ```
-npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 51 flows
+npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 58 flows
 npm run test:offline  # device-side logic: local lookup, queue, merge, conflicts (no browser)
 npm run test:n8n   # runs the n8n Code node against signed payloads for every event type
 npm run build:n8n  # after editing n8n/src/build-messages.js, embeds it into the workflow JSON
