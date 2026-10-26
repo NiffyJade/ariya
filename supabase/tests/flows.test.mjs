@@ -444,6 +444,37 @@ await test("strangers can't withdraw or see payout data", async () => {
   assert(rows.rows.length === 0 && accts.rows.length === 0, "payout data leaked");
 });
 
+// --- Registration window ----------------------------------------------------
+await test("registration closes after the event ends but stays open for late arrivals", async () => {
+  await db.exec("reset role");
+  const mk = async (slug, startsAgo, endsAgo) => {
+    const id = (await one(
+      `insert into public.events (org_id, slug, title, starts_at, ends_at, status) values ($1, $2, $2, now() - $3::interval, ${endsAgo ? "now() - $4::interval" : "null"}, 'published') returning id`,
+      endsAgo ? [org.id, slug, startsAgo, endsAgo] : [org.id, slug, startsAgo],
+    )).id;
+    const tt = (await one(`insert into public.ticket_types (event_id, name) values ($1, 'Regular') returning id`, [id])).id;
+    return { id, tt };
+  };
+  const reg = (e, phone) => db.query(`select public.create_registration($1, $2, 'Late Guest', $3, '', '{}', 0, 0)`, [e.id, e.tt, phone]);
+  await db.exec("set role service_role");
+  const ongoing = await mk("ongoing-event-ab12", "11 hours"); // no end time: open for 12h after the start
+  await reg(ongoing, "+2348060000001");
+  const over = await mk("finished-event-cd34", "13 hours");
+  await expectError(`select public.create_registration($1, $2, 'Too Late', '+2348060000002', '', '{}', 0, 0)`, [over.id, over.tt], "EVENT_ENDED");
+  const explicitEnd = await mk("explicit-end-ef56", "5 hours", "1 hour"); // ended an hour ago
+  await expectError(`select public.create_registration($1, $2, 'Too Late', '+2348060000003', '', '{}', 0, 0)`, [explicitEnd.id, explicitEnd.tt], "EVENT_ENDED");
+  // A guest who registered while it was open still gets their ticket back afterwards
+  await db.exec("reset role");
+  const early = await mk("will-end-gh78", "1 hour"); // open now
+  await db.exec("set role service_role");
+  const first = (await one(`select public.create_registration($1, $2, 'Early Bird', '+2348060000004', '', '{}', 0, 0) as r`, [early.id, early.tt])).r;
+  await db.exec("reset role");
+  await db.query(`update public.events set starts_at = now() - interval '2 days' where id = $1`, [early.id]);
+  await db.exec("set role service_role");
+  const again = (await one(`select public.create_registration($1, $2, 'Early Bird', '+2348060000004', '', '{}', 0, 0) as r`, [early.id, early.tt])).r;
+  assert(again.duplicate === true && again.ticket_token === first.ticket_token, JSON.stringify(again));
+});
+
 // --- Phase 3: gate links ----------------------------------------------------
 let gate;
 await test("owner creates a gate link that expires 24h after the event window", async () => {

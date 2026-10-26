@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 const wf = JSON.parse(readFileSync(new URL("./ariya-events.workflow.json", import.meta.url), "utf8"));
 const embedded = wf.nodes.find((n) => n.type === "n8n-nodes-base.code").parameters.jsCode;
-const source = readFileSync(new URL("./src/build-messages.js", import.meta.url), "utf8");
+const source = readFileSync(new URL("./src/build-messages.js", import.meta.url), "utf8").split("\r\n").join("\n");
 const secret = "test-secret";
 const env = { ARIYA_SIGNING_SECRET: secret, ARIYA_FROM_EMAIL: "Ariya <t@ariya.ng>", ARIYA_OPS_EMAIL: "ops@ariya.ng" };
 const staticData = {};

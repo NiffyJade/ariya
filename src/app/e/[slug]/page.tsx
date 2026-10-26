@@ -65,6 +65,7 @@ export default async function PublicEventPage({
     admin.rpc("seats_taken", { p_event: event.id }).then((r) => (r.data as number) ?? 0),
     ...sortedTypes.map((t) => admin.rpc("seats_taken", { p_event: event.id, p_ticket_type: t.id }).then((r) => (r.data as number) ?? 0)),
   ]);
+  const ended = hasEnded(event.starts_at, event.ends_at);
   const eventFull = event.capacity !== null && eventTaken >= event.capacity;
   const spotsLeft = event.capacity !== null ? Math.max(event.capacity - eventTaken, 0) : null;
 
@@ -123,17 +124,32 @@ export default async function PublicEventPage({
           {payment === "pending" && (
             <Notice tone="info">We&apos;re confirming your payment. Your ticket will be sent to you shortly — please don&apos;t pay again.</Notice>
           )}
-          <h2 className="text-lg font-bold">Register</h2>
-          {spotsLeft !== null && spotsLeft > 0 && spotsLeft <= 20 && (
-            <p className="text-sm font-semibold text-gold">Only {spotsLeft} spots left</p>
+          {ended ? (
+            <>
+              <h2 className="text-lg font-bold">This event has ended</h2>
+              <p className="mt-2 text-sm text-muted">Registration is closed. If you already registered, your ticket link still works.</p>
+            </>
+          ) : (
+            <>
+              <h2 className="text-lg font-bold">Register</h2>
+              {spotsLeft !== null && spotsLeft > 0 && spotsLeft <= 20 && (
+                <p className="text-sm font-semibold text-gold">Only {spotsLeft} spots left</p>
+              )}
+              <div className="mt-4">
+                <RegisterForm eventId={event.id} ticketTypes={ticketTypes} questions={questions} feeMode={event.fee_mode} />
+              </div>
+            </>
           )}
-          <div className="mt-4">
-            <RegisterForm eventId={event.id} ticketTypes={ticketTypes} questions={questions} feeMode={event.fee_mode} />
-          </div>
         </aside>
       </main>
     </div>
   );
+}
+
+// Mirrors create_registration: closed once the event ends, or 12h after it starts if no end is set
+function hasEnded(startsAt: string, endsAt: string | null) {
+  const end = endsAt ? new Date(endsAt).getTime() : new Date(startsAt).getTime() + 12 * 3600_000;
+  return Date.now() >= end;
 }
 
 function Notice({ tone, children }: { tone: "warn" | "info"; children: React.ReactNode }) {

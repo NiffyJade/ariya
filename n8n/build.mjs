@@ -3,7 +3,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 const workflowUrl = new URL("./ariya-events.workflow.json", import.meta.url);
-const code = readFileSync(new URL("./src/build-messages.js", import.meta.url), "utf8");
+// Git on Windows may check the file out with CRLF; always embed LF so the workflow JSON is stable
+const code = readFileSync(new URL("./src/build-messages.js", import.meta.url), "utf8").split("\r\n").join("\n");
 const workflow = JSON.parse(readFileSync(workflowUrl, "utf8"));
 
 const node = workflow.nodes.find((n) => n.name === "Verify & build messages");

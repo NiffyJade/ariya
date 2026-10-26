@@ -21,6 +21,7 @@ export type RegisterResult =
 
 const ERRORS: Record<string, string> = {
   EVENT_UNAVAILABLE: "Registration for this event is closed.",
+  EVENT_ENDED: "This event has ended, so registration is closed.",
   SOLD_OUT: "Sorry, this event or ticket type is sold out.",
   TICKET_TYPE_INVALID: "Please pick a ticket type.",
 };

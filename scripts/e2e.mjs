@@ -227,6 +227,15 @@ try {
   await org.screenshot({ path: shots + "8-credits.png" });
   step("no JavaScript errors in the organizer's browser", pageErrors.length === 0, pageErrors.join(" | "));
 
+  // ---------- The event is over ----------
+  await sql`update public.events set starts_at = now() - interval '2 days' where id = ${eventId}`;
+  await guest.goto(`${APP}/e/${slug}`, { waitUntil: "networkidle2" });
+  const endedText = await text(guest);
+  step("after the event, the public page says it has ended and offers no form", /This event has ended/.test(endedText) && (await guest.$("#fullName")) === null, endedText.slice(0, 300));
+  await guest.goto(ticketUrl, { waitUntil: "networkidle2" });
+  step("guests who registered can still open their ticket afterwards", /ARY-/.test(await text(guest)) && /Chinedu Okeke/.test(await text(guest)));
+  await guest.screenshot({ path: shots + "9-ended.png" });
+
   // ---------- Automation outbox ----------
   let rows = [];
   for (let i = 0; i < 20; i++) {

@@ -15,6 +15,10 @@ Next.js 16 on Vercel · Supabase (Postgres, Auth) · Flutterwave · n8n (email v
 - Organizer dashboard: guests, payment status, check-in rate, earnings, CSV export (Excel-safe)
 - n8n automation through a signed, retried event outbox
 
+## Registration window
+
+Registration closes when an event ends (or 12 hours after it starts, if no end time was set), so late arrivals at a running event can still sign up. The public page then says the event has ended; anyone who already registered can still open their ticket.
+
 ## Gate links (Phase 3, started)
 
 Organizers create a revocable link per gate or volunteer team (Event → Gate links). Whoever opens `/gate/[token]` can scan tickets for that one event with no account; guests' phone numbers are masked to the last 4 digits server-side. Links expire a day after the event, die immediately when turned off, and die if the event is cancelled. Check-ins made this way are recorded against the link.
@@ -71,7 +75,7 @@ Rules that keep it correct:
 ## Tests
 
 ```
-npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 39 flows
+npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 45 flows
 npm run test:n8n   # runs the n8n Code node against signed payloads for every event type
 npm run build:n8n  # after editing n8n/src/build-messages.js, embeds it into the workflow JSON
 npm run lint && npx tsc --noEmit && npm run build
