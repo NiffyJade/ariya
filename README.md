@@ -23,6 +23,15 @@ Next.js 16 on Vercel · Supabase (Postgres, Auth) · Flutterwave · n8n (email v
 - Owners change roles and remove anyone but themselves; admins remove staff; nobody removes the owner. Anyone can leave a workspace they don't own. Removal takes effect immediately.
 - Access to an event is decided by the workspace that owns the event, never by the currently selected workspace; outsiders get "not found" on every event screen.
 
+## Couple's page, aso-ebi and cash gifts
+
+- **Couple's page** (Event → Couple's page, wedding events; owners and admins): names, tagline, story, dress code, programme, up to 12 photos with a cover, and optional bank details. It lives at `/w/<event slug>`, shows a RSVP button to the normal event page, has WhatsApp-friendly preview tags, and only appears once you switch it on and the event itself is published. Photos are shrunk to a JPEG of at most 1600px in the browser before upload (server body limit 4 MB), then stored in the public `wedding-photos` bucket.
+- **Aso-ebi**: options with a price and optional stock (held for 30 minutes during checkout, so it can't oversell). Guests order and pay through Flutterwave and get a receipt at `/r/<token>`; the couple sees who paid, their sizes and notes, ticks off "collected", and exports a CSV.
+- **Cash gifts**: guests pick an amount (₦100 to ₦5,000,000), may leave a message and choose whether it, and their name, show on the page. The public guestbook never shows amounts, unpaid gifts, private messages or hidden names; the couple sees everything.
+- **Fees and money**: 2.5% capped at ₦2,000 (`WEDDING_FEE_PERCENT` in `src/lib/config.ts`), paid by the guest on top by default (the event's fee mode). The server computes the fee and the database re-checks the arithmetic. The money joins the same balance as tickets (24-hour clearing, same payout flow).
+- n8n gets `aso_ebi.paid` and `gift.received` (receipt to the buyer, a notice with the net amount to the organizer).
+- Not covered: gifts sent by direct bank transfer aren't tracked; photos stay in storage if an account is deleted; there are no refunds yet.
+
 ## Planning: tasks, budget, vendors
 
 - **Tasks** (Event → Plan): a checklist per event with due date, assignee and optional vendor, plus a starter checklist by event type (wedding, birthday, conference/workshop, church, general) counted back from the event date; steps whose date has passed are due today. Every team member sees tasks and can tick them; only owners and admins add or delete.
@@ -104,12 +113,12 @@ Rules that keep it correct:
 ## Tests
 
 ```
-npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 68 flows
+npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 79 flows
 npm run test:offline  # device-side logic: local lookup, queue, merge, conflicts (no browser)
 npm run test:n8n   # runs the n8n Code node against signed payloads for every event type
 npm run build:n8n  # after editing n8n/src/build-messages.js, embeds it into the workflow JSON
 npm run lint && npx tsc --noEmit && npm run build
-npm run test:e2e:paid  # money flows against a local fake Flutterwave (36 checks): start the app with
+npm run test:e2e:paid  # money flows against a local fake Flutterwave (69 checks, including the couple's page): start the app with
                        #   FLW_API_BASE=http://localhost:4010 FLW_SECRET_KEY=test-key npm run dev
 npm run test:real-payment  # ONE real Flutterwave TEST-mode payment through the deployed site (sandbox bank transfer); BLOCK_REDIRECT=1 makes only the webhook able to confirm it
 npm run test:e2e   # with `npm run dev` running: real browser, organizer + guest, against the Supabase in .env.local; deletes its own test data
@@ -126,9 +135,11 @@ npm run test:e2e   # with `npm run dev` running: real browser, organizer + guest
 | `blast.message` | Organizer sends a blast, per recipient | `channel`, `to`, `subject`, `text`, `event`, `organizer` |
 | `payout.requested` | Owner requests a payout | `payout` (amount, verified account), `organizer` |
 | `payout.updated` | Ops changes a payout's status | `payout` (status, note), `organizer` |
+| `aso_ebi.paid` | Aso-ebi order paid (verified) | `order` (option, quantity, amount, fee, receipt_token), `buyer`, `couple`, `event`, `organizer` |
+| `gift.received` | Cash gift paid (verified) | `gift` (amount, fee, message, show_message, anonymous, receipt_token), `giver`, `couple`, `event`, `organizer` |
 
 Headers: `X-Ariya-Event`, `X-Ariya-Delivery` (outbox id, used for dedupe), `X-Ariya-Signature: sha256=HMAC(body)`.
 
 ## Not built yet (next phases)
 
-Budget, vendors and tasks · collaborators and gate staff invites · offline check-in queue · automated payouts via Flutterwave Transfers · credit refunds for undeliverable messages · wedding microsites, aso-ebi orders and cash gifts · WhatsApp Business API delivery.
+Automated payouts via Flutterwave Transfers · credit refunds for undeliverable messages · refunds for aso-ebi and gifts · WhatsApp Business API delivery.
