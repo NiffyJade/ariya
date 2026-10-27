@@ -1,7 +1,9 @@
 import Link from "next/link";
 import QRCode from "qrcode";
 import { ArrowRight, Check, Chat, Plus } from "@/components/icons";
+import { CountUp } from "@/components/Motion";
 import { Logo } from "@/components/Logo";
+import { Sparkles } from "@/components/Sparkles";
 import {
   APP_NAME,
   CREDIT_PACKS,
@@ -29,7 +31,8 @@ export default async function Home() {
 
   return (
     <div className="min-h-dvh overflow-x-clip">
-      <header className="glass sticky top-0 z-50 border-b border-line/70">
+      <header data-header className="glass sticky top-0 z-50 border-b border-line/70">
+        <div className="scroll-progress" aria-hidden="true" />
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5 sm:px-8">
           <Logo />
           <nav className="hidden items-center gap-8 text-sm font-medium text-ink/70 md:flex">
@@ -60,9 +63,9 @@ export default async function Home() {
                 <span className="size-1.5 rounded-full bg-brand-bright [animation:pulse-ring_2s_ease-out_infinite]" />
                 Built for weddings, owambes and more
               </p>
-              <h1 className="reveal mt-6 text-[2.75rem] sm:text-6xl lg:text-[4.4rem]" style={{ "--d": 1 } as React.CSSProperties}>
-                Run the owambe,
-                <span className="display-italic shimmer-text block">not the spreadsheet.</span>
+              <h1 className="mt-6 text-[2.75rem] sm:text-6xl lg:text-[4.4rem]">
+                <span className="line"><span style={{ "--l": 0 } as React.CSSProperties}>Run the owambe,</span></span>
+                <span className="line display-italic"><span className="shimmer-text" style={{ "--l": 1 } as React.CSSProperties}>not the spreadsheet.</span></span>
               </h1>
               <p className="reveal mt-6 max-w-xl text-lg leading-relaxed text-ink/70" style={{ "--d": 2 } as React.CSSProperties}>
                 {APP_NAME} gives you one link for RSVPs, tickets, aso-ebi and cash gifts, paid in naira, with a QR gate that keeps working when the network doesn&apos;t.
@@ -84,7 +87,8 @@ export default async function Home() {
             </div>
 
             {/* Product collage: sample data, drawn in CSS */}
-            <div className="reveal relative mx-auto h-[560px] w-full max-w-[520px]" style={{ "--d": 3 } as React.CSSProperties} aria-hidden="true">
+            <div data-tilt-zone className="reveal relative mx-auto h-[560px] w-full max-w-[520px]" style={{ "--d": 3 } as React.CSSProperties} aria-hidden="true">
+              <div className="tilt absolute inset-0">
               <div className="floaty absolute right-0 top-0 w-[268px] rounded-[2.4rem] border-[7px] border-night bg-paper shadow-lift [--r:2deg]" style={{ "--d": 1 } as React.CSSProperties}>
                 <div className="overflow-hidden rounded-[1.85rem]">
                   <div className="relative h-40 bg-night">
@@ -139,20 +143,23 @@ export default async function Home() {
 
               <div className="glass floaty absolute bottom-1 right-0 rounded-2xl border border-white/60 px-4 py-3 shadow-lift" style={{ "--d": 4 } as React.CSSProperties}>
                 <p className="text-[10px] uppercase tracking-widest text-muted">Checked in</p>
-                <p className="display text-2xl leading-none">86<span className="text-sm text-muted"> / 120</span></p>
-                <div className="mt-2 h-1.5 w-28 overflow-hidden rounded-full bg-ink/10"><div className="h-full w-[72%] rounded-full bg-brand-bright" /></div>
+                <p className="display text-2xl leading-none"><CountUp value={86} duration={2200} /><span className="text-sm text-muted"> / 120</span></p>
+                <div className="mt-2 h-1.5 w-28 overflow-hidden rounded-full bg-ink/10"><div className="h-full w-[72%] rounded-full bg-brand-bright [animation:fill-x_2.2s_0.4s_var(--ease-out-expo)_both]" /></div>
+              </div>
               </div>
             </div>
           </div>
 
-          <div className="border-y border-line/80 bg-paper/60">
-            <ul className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-6 gap-y-2 px-5 py-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/45 sm:px-8">
-              {["Flutterwave payments", "Card, transfer & USSD", "WhatsApp sharing", "Excel & CSV export", "Offline QR scanning"].map((t, i) => (
-                <li key={t} className="flex items-center gap-6">
-                  {i > 0 && <span className="hidden size-1 rounded-full bg-gold/60 sm:block" />}
-                  {t}
-                </li>
-              ))}
+          <div className="marquee border-y border-line/80 bg-paper/60 py-4" aria-label="Works with">
+            <ul className="marquee-track text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/45">
+              {[0, 1].flatMap((copy) =>
+                ["Flutterwave payments", "Card, transfer & USSD", "WhatsApp sharing", "Excel & CSV export", "Offline QR scanning", "Aso-ebi & cash gifts", "QR tickets", "Team access"].map((t) => (
+                  <li key={`${copy}-${t}`} aria-hidden={copy === 1} className="flex items-center gap-8 pr-8">
+                    {t}
+                    <span className="size-1 rounded-full bg-gold/60" />
+                  </li>
+                )),
+              )}
             </ul>
           </div>
         </section>
@@ -165,7 +172,8 @@ export default async function Home() {
           </div>
 
           <div className="mt-14 grid gap-4 lg:grid-cols-6">
-            <article className="surface-night scroll-reveal relative overflow-hidden rounded-3xl p-8 lg:col-span-3 lg:row-span-2 lg:p-10">
+            <article className="surface-night spotlight scroll-reveal relative overflow-hidden rounded-3xl p-8 lg:col-span-3 lg:row-span-2 lg:p-10">
+              <Sparkles />
               <p className="eyebrow !text-champagne">Gate check-in</p>
               <h3 className="display mt-3 text-3xl">Scans that work when the network doesn&apos;t.</h3>
               <p className="mt-3 max-w-sm text-paper/65">Download the guest list to any Android phone. Tickets are checked on the device and synced the moment signal returns. A duplicate is caught by name.</p>
@@ -184,7 +192,7 @@ export default async function Home() {
               </div>
             </article>
 
-            <article className="card scroll-reveal relative overflow-hidden p-7 lg:col-span-3">
+            <article className="card spotlight scroll-reveal relative overflow-hidden p-7 lg:col-span-3">
               <p className="eyebrow">RSVP</p>
               <h3 className="display mt-3 text-2xl">One link for the family group chat.</h3>
               <p className="mt-2 max-w-md text-sm leading-relaxed text-ink/65">Guests give a name and a phone number. Ask the questions you need: transport, accommodation, diet, plus-ones.</p>
@@ -194,7 +202,7 @@ export default async function Home() {
               </div>
             </article>
 
-            <article className="card scroll-reveal p-7 lg:col-span-3">
+            <article className="card spotlight scroll-reveal p-7 lg:col-span-3">
               <p className="eyebrow">Payments</p>
               <h3 className="display mt-3 text-2xl">Paid in naira, tracked to the kobo.</h3>
               <dl className="mt-5 space-y-2 text-sm" aria-label="Example earnings">
@@ -205,7 +213,7 @@ export default async function Home() {
               <p className="mt-3 text-[11px] text-muted">Example. By default guests pay the fee on top; you can absorb it instead.</p>
             </article>
 
-            <article className="card scroll-reveal p-7 lg:col-span-2">
+            <article className="card spotlight scroll-reveal p-7 lg:col-span-2">
               <p className="eyebrow">Reminders</p>
               <h3 className="display mt-3 text-xl">Nudges that get guests there.</h3>
               <p className="mt-2 text-sm leading-relaxed text-ink/65">Automatic reminders a week, a day and two hours before, plus a nudge to anyone who left checkout unpaid.</p>
@@ -214,14 +222,14 @@ export default async function Home() {
               </div>
             </article>
 
-            <article className="card scroll-reveal p-7 lg:col-span-2">
+            <article className="card spotlight scroll-reveal p-7 lg:col-span-2">
               <p className="eyebrow">Planning</p>
               <h3 className="display mt-3 text-xl">Tasks, budget and vendors.</h3>
               <p className="mt-2 text-sm leading-relaxed text-ink/65">A starter checklist counted back from your date, every cost against its vendor, and a live view of what&apos;s still to pay.</p>
               <div className="mt-4 h-2 overflow-hidden rounded-full bg-ink/10" aria-hidden="true"><div className="h-full w-[64%] rounded-full bg-gradient-to-r from-brand to-brand-bright" /></div>
             </article>
 
-            <article className="card scroll-reveal p-7 lg:col-span-2">
+            <article className="card spotlight scroll-reveal p-7 lg:col-span-2">
               <p className="eyebrow">Team</p>
               <h3 className="display mt-3 text-xl">The right access for everyone.</h3>
               <p className="mt-2 text-sm leading-relaxed text-ink/65">Invite your planner and your gate team. Staff run check-in and tick tasks; money stays with owners and admins.</p>
@@ -235,6 +243,7 @@ export default async function Home() {
         {/* ---------------- Weddings ---------------- */}
         <section id="weddings" className="mx-auto max-w-6xl scroll-mt-20 px-5 sm:px-8">
           <div className="surface-night relative overflow-hidden rounded-[2rem] px-6 py-16 sm:px-12 lg:px-16 lg:py-24">
+            <Sparkles />
             <div aria-hidden="true" className="absolute -right-24 -top-24 size-80 rounded-full border border-champagne/15" />
             <div aria-hidden="true" className="absolute -right-10 -top-10 size-56 rounded-full border border-champagne/15" />
             <div className="relative grid items-center gap-14 lg:grid-cols-[1fr_0.9fr]">
@@ -295,7 +304,7 @@ export default async function Home() {
               ["2", "Share", "Send one link on WhatsApp. Guests RSVP or pay on their phones and get their tickets instantly."],
               ["3", "Run the day", "Scan guests in, even offline. Watch the numbers climb, then request your payout."],
             ].map(([n, t, d]) => (
-              <div key={n} className="scroll-reveal border-t border-ink/15 pt-6">
+              <div key={n} className="scroll-reveal border-t border-ink/15 pt-6 transition duration-500 hover:border-gold">
                 <span className="display-italic text-6xl text-gold/80">{n}</span>
                 <h3 className="display mt-4 text-2xl">{t}</h3>
                 <p className="mt-2 leading-relaxed text-ink/65">{d}</p>
@@ -318,7 +327,7 @@ export default async function Home() {
                 { name: "Paid tickets", price: `${PLATFORM_FEE_PERCENT}%`, note: `capped at ${formatNaira(PLATFORM_FEE_CAP_KOBO)} a ticket`, items: ["Card, transfer and USSD", "Guest pays the fee, or you absorb it", "Tickets issued instantly", "Reminders and unpaid-checkout nudges"], featured: true },
                 { name: "Weddings", price: `${WEDDING_FEE_PERCENT}%`, note: `on aso-ebi and gifts, capped at ${formatNaira(WEDDING_FEE_CAP_KOBO)}`, items: ["Couple's page with gallery", "Aso-ebi orders with stock", "Cash gifts with messages", "Receipts for every guest"], featured: false },
               ].map((p) => (
-                <article key={p.name} className={`scroll-reveal relative rounded-3xl p-8 ${p.featured ? "surface-night shadow-lift" : "card"}`}>
+                <article key={p.name} className={`scroll-reveal spotlight relative rounded-3xl p-8 transition duration-300 hover:-translate-y-1 ${p.featured ? "surface-night shadow-lift" : "card"}`}>
                   {p.featured && <span className="absolute right-6 top-6 rounded-full bg-champagne px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-night">Most used</span>}
                   <p className={`eyebrow ${p.featured ? "!text-champagne" : ""}`}>{p.name}</p>
                   <p className="display mt-5 text-6xl">{p.price}</p>
@@ -361,6 +370,7 @@ export default async function Home() {
         {/* ---------------- Final call ---------------- */}
         <section className="mx-auto max-w-6xl px-5 pb-24 sm:px-8">
           <div className="surface-night relative overflow-hidden rounded-[2rem] px-6 py-20 text-center sm:px-12">
+            <Sparkles />
             <div aria-hidden="true" className="absolute left-1/2 top-0 h-px w-2/3 -translate-x-1/2 bg-gradient-to-r from-transparent via-champagne/60 to-transparent" />
             <h2 className="display mx-auto max-w-2xl text-4xl sm:text-5xl">
               Your next celebration deserves <span className="display-italic text-champagne">better than a spreadsheet.</span>

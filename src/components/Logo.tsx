@@ -7,7 +7,7 @@ export function LogoMark({ size = 28 }: { size?: number }) {
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="shrink-0">
       <rect width="32" height="32" rx="9" fill="#0a5c40" />
       <rect x="0.5" y="0.5" width="31" height="31" rx="8.5" fill="none" stroke="#fff" strokeOpacity="0.14" />
-      <path d="M9.5 24.5v-8.2a6.5 6.5 0 0 1 13 0v8.2" fill="none" stroke="#fffdf8" strokeWidth="2.4" strokeLinecap="round" />
+      <path className="logo-draw" d="M9.5 24.5v-8.2a6.5 6.5 0 0 1 13 0v8.2" fill="none" stroke="#fffdf8" strokeWidth="2.4" strokeLinecap="round" />
       <circle cx="16" cy="17.2" r="2" fill="#e6d29f" />
     </svg>
   );

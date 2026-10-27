@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Logo } from "@/components/Logo";
+import { Sparkles } from "@/components/Sparkles";
 import { APP_NAME, EVENT_KINDS, TIMEZONE } from "@/lib/config";
 import { formatEventDate } from "@/lib/format";
 import { guestTotalKobo } from "@/lib/registration";
@@ -97,6 +98,7 @@ export default async function PublicEventPage({
   return (
     <div className="min-h-dvh pb-20">
       <section className="surface-night relative overflow-hidden pb-32 pt-5 sm:pb-40">
+        <Sparkles />
         <div aria-hidden="true" className="absolute -right-32 -top-32 size-[420px] rounded-full border border-champagne/15" />
         <div aria-hidden="true" className="absolute -right-12 -top-12 size-[260px] rounded-full border border-champagne/15" />
         <div className="relative mx-auto max-w-5xl px-5 sm:px-8">

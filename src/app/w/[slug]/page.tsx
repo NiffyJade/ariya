@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Flourish } from "@/components/icons";
 import { Logo } from "@/components/Logo";
+import { Sparkles } from "@/components/Sparkles";
 import { TIMEZONE } from "@/lib/config";
 import { formatEventDate } from "@/lib/format";
 import { loadPublicWedding, photoUrl } from "@/lib/wedding";
@@ -46,7 +47,7 @@ export default async function WeddingPage({ params, searchParams }: { params: Pr
       <section className="surface-night relative isolate flex min-h-[92dvh] flex-col overflow-hidden text-paper">
         {page.cover_path ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={photoUrl(page.cover_path)} alt={names} className="absolute inset-0 -z-10 size-full object-cover" data-testid="cover" />
+          <img src={photoUrl(page.cover_path)} alt={names} className="kenburns absolute inset-0 -z-10 size-full object-cover" data-testid="cover" />
         ) : (
           <>
             <div aria-hidden="true" className="absolute -right-40 -top-40 -z-10 size-[560px] rounded-full border border-champagne/15" />
@@ -55,8 +56,9 @@ export default async function WeddingPage({ params, searchParams }: { params: Pr
           </>
         )}
         {page.cover_path && <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-night/70 via-night/35 to-night/90" />}
+        <Sparkles className="-z-10" />
 
-        <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-5 sm:px-8">
+        <header className="reveal mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-5 sm:px-8">
           <Logo tone="light" />
           {!ended && (
             <Link href={`/e/${event.slug}`} className="rounded-full border border-paper/30 px-4 py-1.5 text-sm font-semibold backdrop-blur transition hover:bg-paper/10">RSVP</Link>

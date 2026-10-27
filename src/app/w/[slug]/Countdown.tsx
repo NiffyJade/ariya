@@ -28,7 +28,7 @@ export function Countdown({ to }: { to: string }) {
     <div className="flex justify-center gap-2.5 sm:gap-4" role="timer" aria-label="Time until the wedding">
       {units.map(([label, value]) => (
         <div key={label} className="w-[4.5rem] rounded-2xl border border-champagne/25 bg-night/35 px-2 py-3 text-center backdrop-blur-md sm:w-24 sm:py-4">
-          <p className="display text-3xl tabular-nums text-paper sm:text-5xl">{value === null ? "--" : String(value).padStart(2, "0")}</p>
+          <p key={value ?? "x"} className="display text-3xl tabular-nums text-paper [animation:tick_0.45s_var(--ease-out-expo)] sm:text-5xl">{value === null ? "--" : String(value).padStart(2, "0")}</p>
           <p className="mt-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-champagne sm:text-[10px]">{label}</p>
         </div>
       ))}

@@ -43,7 +43,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
           required
         />
       </div>
-      {state.error && <p className="text-sm text-danger" role="alert">{state.error}</p>}
+      {state.error && <p key={state.error} className="text-sm text-danger [animation:shake_0.45s]" role="alert">{state.error}</p>}
       <button type="submit" className="btn-primary w-full" disabled={pending}>
         {pending ? "Please wait…" : mode === "login" ? "Log in" : "Create account"}
       </button>

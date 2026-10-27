@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { LogoMark, Logo } from "@/components/Logo";
+import { Sparkles } from "@/components/Sparkles";
 import { APP_NAME } from "@/lib/config";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
       <aside className="surface-night relative hidden overflow-hidden lg:flex lg:flex-col lg:justify-between lg:p-14">
+        <Sparkles />
         <div aria-hidden="true" className="absolute -bottom-32 -left-24 size-[420px] rounded-full border border-champagne/15" />
         <div aria-hidden="true" className="absolute -bottom-12 -left-4 size-[260px] rounded-full border border-champagne/15" />
         <Link href="/" className="relative inline-flex items-center gap-2.5 text-paper">

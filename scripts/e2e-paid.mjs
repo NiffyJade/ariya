@@ -194,6 +194,7 @@ try {
   await orgPage.goto(`${APP}/dashboard/credits`, { waitUntil: "networkidle2" });
   await orgPage.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Buy for")).click());
   await orgPage.waitForFunction(() => location.pathname === "/dashboard/credits" && location.search.includes("topup="), { timeout: 60000 });
+  await orgPage.waitForFunction(() => /Payment received/i.test(document.body.innerText), { timeout: 30000 }); // the page streams in behind a skeleton
   const credits1 = await text(orgPage);
   step("buying the ₦1,000 pack adds 1,000 credits", /Payment received/i.test(credits1) && /1,000 credits/.test(credits1), credits1.slice(0, 300));
   const topup = [...mock.payments.values()].find((p) => p.meta?.purpose === "credits");
@@ -307,7 +308,10 @@ try {
 
   await guest.goto(`${APP}/w/${wedSlug}`, { waitUntil: "networkidle2" });
   const pub1 = await text(guest);
-  const imgs = await guest.evaluate(() => [...document.images].map((i) => [i.complete, i.naturalWidth]));
+  // Gallery photos load lazily, so bring them into view first
+  await guest.evaluate(() => document.querySelectorAll("img").forEach((i) => i.scrollIntoView()));
+  await sleep(2500);
+  const imgs = await guest.evaluate(() => [...document.images].map((i) => [i.naturalWidth > 0, i.naturalWidth]));
   step("guests see the couple, story, programme and dress code; HTML in the story stays text", /Tunde & Amaka/.test(pub1) && /TundeWedsAmaka/.test(pub1) && /We met at UNILAG\. <b>Not bold<\/b>/.test(pub1) && /Church service/.test(pub1) && /RCCG, Yaba/.test(pub1) && /Gold and emerald green/.test(pub1), pub1.slice(0, 400));
   step("cover and gallery photos load on the public page", imgs.length >= 2 && imgs.every(([done, w]) => done && w > 0), JSON.stringify(imgs));
   step("no aso-ebi section until there are options; gift form and bank details are shown", !/Choose your aso-ebi/i.test(pub1) && /Send a cash gift/.test(pub1) && /GTBank 0123456789/.test(pub1), pub1.slice(-400));

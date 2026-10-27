@@ -187,14 +187,6 @@
   animation: float 7s ease-in-out infinite;
   animation-delay: calc(var(--d, 0) * 400ms);
 }
-/* Scroll-triggered where the browser supports it; plain content everywhere else */
-@utility scroll-reveal {
-  @supports (animation-timeline: view()) {
-    animation: rise linear both;
-    animation-timeline: view();
-    animation-range: entry 0% entry 35%;
-  }
-}
 @utility shimmer-text {
   background: linear-gradient(100deg, var(--color-gold) 20%, #e9cf8b 40%, var(--color-gold) 60%);
   background-size: 200% 100%;
@@ -210,10 +202,289 @@
   }
   .reveal,
   .floaty,
-  .scroll-reveal,
-  .shimmer-text {
+  .shimmer-text,
+  .kenburns,
+  .sparkle,
+  .marquee-track,
+  .line > span,
+  .logo-draw {
     animation: none !important;
   }
+  .line > span {
+    transform: none !important;
+  }
+  html.js .scroll-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .tilt {
+    transform: none !important;
+  }
+}
+
+/* =====================================================================
+   Motion. Everything below is progressive: without JS or with reduced
+   motion the page is simply there.
+   ===================================================================== */
+
+/* Scroll reveal: Motion.tsx adds .in when an element enters the viewport and numbers siblings with --i */
+html.js .scroll-reveal {
+  opacity: 0;
+  transform: translate3d(0, 30px, 0);
+  transition:
+    opacity 0.9s var(--ease-out-expo),
+    transform 1s var(--ease-out-expo);
+  transition-delay: calc(var(--i, 0) * 90ms);
+  will-change: opacity, transform;
+}
+html.js .scroll-reveal.in {
+  opacity: 1;
+  transform: none;
+}
+
+/* Headlines rise out of a mask, line by line */
+.line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
+.line > span {
+  display: block;
+  transform: translateY(108%);
+  animation: line-up 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-delay: calc(var(--l, 0) * 170ms + 200ms);
+}
+@keyframes line-up {
+  to {
+    transform: none;
+  }
+}
+
+/* Cursor-driven tilt for hero collages (set by Motion.tsx on fine pointers) */
+.tilt {
+  transform: perspective(1400px) rotateY(calc(var(--ry, 0) * 7deg)) rotateX(calc(var(--rx, 0) * -6deg));
+  transition: transform 0.5s var(--ease-out-expo);
+  transform-style: preserve-3d;
+}
+
+/* A soft gold light follows the cursor across cards */
+.spotlight {
+  position: relative;
+  isolation: isolate;
+}
+.spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgb(179 131 42 / 0.16), transparent 60%);
+  opacity: 0;
+  transition: opacity 0.35s;
+  pointer-events: none;
+}
+.spotlight:hover::before {
+  opacity: 1;
+}
+.surface-night.spotlight::before {
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgb(230 210 159 / 0.14), transparent 60%);
+}
+
+/* A glint sweeps across primary buttons on hover */
+.btn-primary,
+.btn-gold {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.btn-primary::after,
+.btn-gold::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.3) 50%, transparent 70%);
+  transform: translateX(-130%);
+  transition: transform 0.8s var(--ease-out-expo);
+}
+.btn-primary:hover::after,
+.btn-gold:hover::after {
+  transform: translateX(130%);
+}
+
+/* Header gains depth once you scroll */
+[data-header] {
+  transition: box-shadow 0.4s, background-color 0.4s;
+}
+html.is-scrolled [data-header] {
+  box-shadow: 0 10px 34px -16px rgb(15 26 20 / 0.22);
+}
+
+/* Reading progress: a gold hairline under the header, where scroll-driven animation exists */
+.scroll-progress {
+  display: none;
+}
+@supports (animation-timeline: scroll()) {
+  .scroll-progress {
+    display: block;
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    height: 2px;
+    width: 100%;
+    transform-origin: left;
+    background: linear-gradient(90deg, var(--color-gold), var(--color-champagne));
+    animation: grow-x linear both;
+    animation-timeline: scroll(root);
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes fill-x {
+  from {
+    width: 0;
+  }
+}
+
+/* Endless slow marquee */
+.marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee 38s linear infinite;
+}
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Gold dust drifting up through dark surfaces */
+.sparkle {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #f6e7bb 0%, rgb(230 210 159 / 0.5) 45%, transparent 70%);
+  opacity: 0;
+  animation: drift var(--dur, 9s) ease-in-out infinite;
+  animation-delay: var(--del, 0s);
+}
+@keyframes drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.6);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  70% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx, 10px), -90px, 0) scale(1.1);
+  }
+}
+
+/* Slow push-in on cover photos */
+.kenburns {
+  animation: kenburns 32s ease-in-out infinite alternate;
+  transform-origin: 50% 40%;
+}
+@keyframes kenburns {
+  to {
+    transform: scale(1.12);
+  }
+}
+
+/* The arch in the logo draws itself */
+.logo-draw {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: draw 1s 0.15s var(--ease-out-expo) forwards;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Countdown digits and form errors */
+@keyframes tick {
+  from {
+    opacity: 0;
+    transform: translateY(-35%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes shake {
+  10%,
+  90% {
+    transform: translateX(-1px);
+  }
+  20%,
+  80% {
+    transform: translateX(2px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-4px);
+  }
+  40%,
+  60% {
+    transform: translateX(4px);
+  }
+}
+
+/* Route changes fade in (opacity only, so sticky headers keep working) */
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}
+.page-in {
+  animation: page-in 0.45s ease-out both;
+}
+
+/* FAQ answers glide open where the browser can animate to auto height */
+:root {
+  interpolate-size: allow-keywords;
+}
+details::details-content {
+  height: 0;
+  overflow: clip;
+  transition:
+    height 0.4s var(--ease-out-expo),
+    content-visibility 0.4s allow-discrete;
+}
+details[open]::details-content {
+  height: auto;
+}
+
+/* Loading skeletons */
+.skeleton {
+  border-radius: 1rem;
+  background: linear-gradient(100deg, rgb(15 26 20 / 0.05) 30%, rgb(15 26 20 / 0.1) 50%, rgb(15 26 20 / 0.05) 70%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
 }
 
 @media print {

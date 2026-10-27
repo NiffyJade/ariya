@@ -186,6 +186,8 @@ try {
   step("second scan of the same ticket is flagged", true);
 
   // ---------- Offline check-in: organizer's device ----------
+  // Dashboard pages stream behind a loading skeleton, so a server redirect arrives as a navigation a moment after load
+  const redirectedFrom = (page, path) => page.waitForFunction((p) => location.pathname !== p, { timeout: 10000 }, path).catch(() => {});
   const waitText = (page, re, timeout = 40000) => page.waitForFunction((src, flags) => new RegExp(src, flags).test(document.body.innerText), { timeout }, re.source, re.flags);
   const typeCode = async (page, code) => {
     await page.type('input[placeholder^="Ticket code"]', code);
@@ -479,9 +481,11 @@ try {
   step("staff can tick off tasks", true);
   step("staff can't add tasks", (await kemi.$("#title")) === null);
   await kemi.goto(`${APP}/dashboard/events/${eventId}/budget`, { waitUntil: "networkidle2" });
+  await redirectedFrom(kemi, `/dashboard/events/${eventId}/budget`);
   step("the budget redirects staff away", kemi.url().endsWith("/tasks"), kemi.url());
   for (const path of ["/dashboard/credits", "/dashboard/team", "/dashboard/vendors"]) {
     await kemi.goto(`${APP}${path}`, { waitUntil: "networkidle2" });
+    await redirectedFrom(kemi, path);
     step(`${path} sends staff back to the dashboard`, new URL(kemi.url()).pathname === "/dashboard", kemi.url());
   }
   await kemi.goto(`${APP}/dashboard/events/${eventId}/checkin`, { waitUntil: "networkidle2" });

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { ArrowRight, Plus } from "@/components/icons";
+import { CountUp } from "@/components/Motion";
 import { EVENT_KINDS, TIMEZONE } from "@/lib/config";
 import { formatEventDate } from "@/lib/format";
 import { getWorkspace } from "@/lib/workspace";
@@ -77,7 +78,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           ].map(([label, value]) => (
             <div key={label} className="card px-5 py-4">
               <dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{label}</dt>
-              <dd className="display mt-1 text-3xl">{value}</dd>
+              <dd className="display mt-1 text-3xl"><CountUp value={Number(value)} /></dd>
             </div>
           ))}
         </dl>
