@@ -35,7 +35,7 @@ export default async function EventPage({
 
   const { data: event } = await supabase
     .from("events")
-    .select("id, title, slug, status, starts_at, venue_name, city, capacity, fee_mode, ticket_types(id, name, price_kobo, quantity)")
+    .select("id, title, slug, kind, status, starts_at, venue_name, city, capacity, fee_mode, ticket_types(id, name, price_kobo, quantity)")
     .eq("id", id)
     .single();
   if (!event) notFound();
@@ -78,6 +78,7 @@ export default async function EventPage({
           <Link href={`/dashboard/events/${event.id}/messages`} className="btn-ghost">Messages</Link>
           {canManage && <Link href={`/dashboard/events/${event.id}/gate`} className="btn-ghost">Gate links</Link>}
           <Link href={`/dashboard/events/${event.id}/tasks`} className="btn-ghost">Plan</Link>
+          {canManage && event.kind === "wedding" && <Link href={`/dashboard/events/${event.id}/wedding`} className="btn-ghost">Couple&apos;s page</Link>}
           {canManage && <a href={`/dashboard/events/${event.id}/guests.csv`} className="btn-ghost">Export CSV</a>}
           {canManage && event.status !== "published" && event.status !== "cancelled" && (
             <form action={bind("published")}><button className="btn-ghost">Publish</button></form>

@@ -246,9 +246,10 @@ export async function startCreditsCheckout(input: {
 }
 
 export type Settlement =
-  | { paid: false; status: string; purpose: "ticket" | "credits" }
+  | { paid: false; status: string; purpose: "ticket" | "credits" | "aso_ebi" | "gift" }
   | { paid: true; purpose: "ticket"; token: string }
-  | { paid: true; purpose: "credits"; balance: number };
+  | { paid: true; purpose: "credits"; balance: number }
+  | { paid: true; purpose: "aso_ebi" | "gift"; receiptToken: string; slug: string };
 
 // Called from the payment redirect and from the webhook. Safe to call repeatedly.
 export async function settlePayment(ref: { transactionId?: string; txRef?: string }): Promise<Settlement> {
@@ -262,7 +263,7 @@ export async function settlePayment(ref: { transactionId?: string; txRef?: strin
   const admin = createAdminClient();
   const { data: payment } = await admin.from("payments").select("purpose").eq("tx_ref", tx.tx_ref).maybeSingle();
   if (!payment) throw new Error("PAYMENT_NOT_FOUND");
-  const purpose = payment.purpose as "ticket" | "credits";
+  const purpose = payment.purpose as "ticket" | "credits" | "aso_ebi" | "gift";
 
   if (!isPaid(tx)) {
     if (tx.status === "failed") {
@@ -276,6 +277,12 @@ export async function settlePayment(ref: { transactionId?: string; txRef?: strin
     const { data, error } = await admin.rpc("record_credit_topup", args);
     if (error) throw error;
     return { paid: true, purpose, balance: data as number };
+  }
+  if (purpose === "aso_ebi" || purpose === "gift") {
+    const { data, error } = await admin.rpc(purpose === "aso_ebi" ? "record_aso_ebi_payment" : "record_gift_payment", args);
+    if (error) throw error;
+    const r = data as { receipt_token: string; slug: string };
+    return { paid: true, purpose, receiptToken: r.receipt_token, slug: r.slug };
   }
   const { data: ticket, error } = await admin.rpc("record_successful_payment", args);
   if (error) throw error;

@@ -207,6 +207,50 @@ for (const item of $input.all()) {
       break;
     }
 
+    case 'aso_ebi.paid': {
+      const o = d.order;
+      const receiptUrl = `${app}/r/${o.receipt_token}`;
+      const net = o.amount_kobo - (o.fee_kobo || 0);
+      sms(d.buyer.phone, `Thank you ${firstName(d.buyer.name)}! We got your ${naira(o.amount_kobo)} for ${o.option_name} x ${o.quantity} (${d.couple}). Receipt: ${receiptUrl}`);
+      email(d.buyer.email, `Your aso-ebi order for ${d.couple}`, wrap(
+        `<h2 style="color:#0b7a4b">Order confirmed, ${esc(firstName(d.buyer.name))}</h2>` +
+        `<p><strong>${esc(o.option_name)}</strong> x ${esc(o.quantity)}<br>Paid: ${esc(naira(o.amount_kobo))}</p>` +
+        (o.note ? `<p>Your note: ${esc(o.note)}</p>` : '') +
+        `<p>${esc(d.couple)} will contact you about collecting your aso-ebi.</p>` +
+        button(receiptUrl, 'View receipt'),
+        `Sent on behalf of ${esc(d.organizer.name)}.`,
+      ));
+      email(d.organizer.email, `New aso-ebi order: ${o.option_name} x ${o.quantity}`, wrap(
+        `<h2>New aso-ebi order</h2>` +
+        `<p><strong>${esc(d.buyer.name)}</strong> ordered <strong>${esc(o.option_name)}</strong> x ${esc(o.quantity)} for ${esc(d.couple)}.</p>` +
+        `<p>You receive ${esc(naira(net))} after the service fee.<br>Phone: ${esc(d.buyer.phone)}</p>` +
+        (o.note ? `<p>Note: ${esc(o.note)}</p>` : '') +
+        button(`${app}/dashboard/events/${d.event.id}/wedding/aso-ebi`, 'Open aso-ebi orders'),
+      ));
+      break;
+    }
+
+    case 'gift.received': {
+      const g = d.gift;
+      const receiptUrl = `${app}/r/${g.receipt_token}`;
+      const net = g.amount_kobo - (g.fee_kobo || 0);
+      sms(d.giver.phone, `Thank you ${firstName(d.giver.name)}! Your gift to ${d.couple} has been received. Receipt: ${receiptUrl}`);
+      email(d.giver.email, `Your gift to ${d.couple}`, wrap(
+        `<h2 style="color:#0b7a4b">Thank you, ${esc(firstName(d.giver.name))}!</h2>` +
+        `<p>Your gift of <strong>${esc(naira(g.amount_kobo))}</strong> to ${esc(d.couple)} has been received.</p>` +
+        button(receiptUrl, 'View receipt'),
+        `Sent on behalf of ${esc(d.organizer.name)}.`,
+      ));
+      email(d.organizer.email, `${d.giver.name} sent you ${naira(net)}`, wrap(
+        `<h2>You received a gift</h2>` +
+        `<p><strong>${esc(d.giver.name)}</strong> sent <strong>${esc(naira(net))}</strong> (${esc(naira(g.amount_kobo))} paid, less the service fee).</p>` +
+        (g.message ? `<p style="white-space:pre-line;border-left:3px solid #0b7a4b;padding-left:10px">${esc(g.message)}</p>` : '') +
+        (g.anonymous ? '<p>They chose to hide their name on your page.</p>' : '') +
+        button(`${app}/dashboard/events/${d.event.id}/wedding/gifts`, 'Open gifts'),
+      ));
+      break;
+    }
+
     case 'event.published': {
       const eventUrl = `${app}/e/${d.event.slug}`;
       const wa = 'https://wa.me/?text=' + encodeURIComponent(`You're invited to ${d.event.title}! RSVP here: ${eventUrl}`);

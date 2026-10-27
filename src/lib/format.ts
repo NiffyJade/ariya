@@ -1,5 +1,5 @@
 import { parsePhoneNumberFromString } from "libphonenumber-js";
-import { PLATFORM_FEE_CAP_KOBO, PLATFORM_FEE_PERCENT, TIMEZONE } from "@/lib/config";
+import { PLATFORM_FEE_CAP_KOBO, PLATFORM_FEE_PERCENT, TIMEZONE, WEDDING_FEE_CAP_KOBO, WEDDING_FEE_PERCENT } from "@/lib/config";
 
 const naira = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 });
 
@@ -16,6 +16,17 @@ export function nairaToKobo(input: string | number) {
 export function platformFeeKobo(priceKobo: number) {
   if (priceKobo <= 0) return 0;
   return Math.min(Math.round((priceKobo * PLATFORM_FEE_PERCENT) / 100), PLATFORM_FEE_CAP_KOBO);
+}
+
+// Fee on aso-ebi orders and gifts, and what the payer is charged given who pays it
+export function weddingFeeKobo(baseKobo: number) {
+  if (baseKobo <= 0) return 0;
+  return Math.min(Math.round((baseKobo * WEDDING_FEE_PERCENT) / 100), WEDDING_FEE_CAP_KOBO);
+}
+
+export function weddingTotals(baseKobo: number, feeMode: "absorb" | "pass") {
+  const fee = weddingFeeKobo(baseKobo);
+  return { fee, total: feeMode === "pass" ? baseKobo + fee : baseKobo };
 }
 
 // Accepts 0803..., 803..., +234803..., 234803... and returns E.164, or null.

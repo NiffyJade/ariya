@@ -8,6 +8,14 @@ export const TIMEZONE = "Africa/Lagos";
 export const PLATFORM_FEE_PERCENT = 4;
 export const PLATFORM_FEE_CAP_KOBO = 200_000; // ₦2,000
 
+// Fee on aso-ebi orders and cash gifts: lower than tickets because the amounts are larger.
+// Who pays it follows the event's fee_mode (guest on top by default).
+export const WEDDING_FEE_PERCENT = 2.5;
+export const WEDDING_FEE_CAP_KOBO = 200_000; // ₦2,000
+export const GIFT_MIN_KOBO = 10_000; // ₦100, also enforced in create_gift
+export const GIFT_MAX_KOBO = 500_000_000; // ₦5,000,000
+export const GIFT_QUICK_PICKS_KOBO = [500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000]; // ₦5k to ₦100k
+
 export const EVENT_KINDS = [
   { value: "wedding", label: "Wedding" },
   { value: "birthday", label: "Birthday / party" },

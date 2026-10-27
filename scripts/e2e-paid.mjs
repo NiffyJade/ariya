@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import puppeteer from "puppeteer-core";
 import { startMock } from "./flw-mock.mjs";
+import { makePng } from "./make-png.mjs";
 
 const APP = process.env.E2E_APP_URL ?? "http://localhost:3000";
 const MOCK_PORT = 4010;
@@ -42,7 +43,8 @@ function step(name, ok, detail = "") {
 }
 
 const mock = await startMock(MOCK_PORT);
-let userId, eventId, browser, mockUsed = false;
+let userId, eventId, wedEventId, browser, mockUsed = false;
+const weddingPaths = [];
 try {
   // ---------- Setup: organizer, published event (inserted directly), browser ----------
   const created = await fetch(`${SB}/auth/v1/admin/users`, { method: "POST", headers: adminHeaders, body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { full_name: "Paid Tester" } }) });
@@ -254,13 +256,225 @@ try {
     await sleep(2000);
   }
   step("payout.requested and payout.updated(paid) both reached n8n", payoutMsgs.map((r) => `${r.event_type}:${r.status}`).join(",") === "payout.requested:sent,payout.updated:sent" && Number(payout.amount_kobo) === 500000 && payout.account_name === "ADA OKAFOR", JSON.stringify({ payout, payoutMsgs }));
+  // ---------- 9. The couple's page: setup, photos, aso-ebi, cash gifts ----------
+  const wedSlug = `wed-e2e-${stamp}`;
+  [{ id: wedEventId }] = await sql`insert into public.events (org_id, slug, title, kind, starts_at, status, fee_mode) values (${org.id}, ${wedSlug}, 'Tunde and Amaka', 'wedding', now() + interval '30 days', 'published', 'pass') returning id`;
+  const pngPath = tmpdir() + `/ariya-e2e-photo-${stamp}.png`;
+  makePng(2400, 1800, pngPath);
+  const guest = await newGuest();
+  const missing = await guest.goto(`${APP}/w/${wedSlug}`, { waitUntil: "networkidle2" });
+  step("the couple's page doesn't exist for guests until it is switched on", missing.status() === 404, String(missing.status()));
+  await orgPage.goto(`${APP}/dashboard/events/${wedEventId}`, { waitUntil: "networkidle2" });
+  step("wedding events get a Couple's page button", /Couple.s page/.test(await text(orgPage)));
+
+  await orgPage.goto(`${APP}/dashboard/events/${wedEventId}/wedding`, { waitUntil: "networkidle2" });
+  await orgPage.type("#coupleNames", "Tunde & Amaka");
+  await orgPage.type("#tagline", "#TundeWedsAmaka");
+  await orgPage.type("#story", "We met at UNILAG. <b>Not bold</b>");
+  await orgPage.type("#dressCode", "Gold and emerald green");
+  await orgPage.type("#transferDetails", "GTBank 0123456789 Tunde Adeyemi");
+  for (const name of ["published", "asoEbiEnabled", "giftsEnabled"]) await orgPage.click(`input[name="${name}"]`);
+  await orgPage.evaluate(() => document.querySelector("#coupleNames").form.requestSubmit());
+  await orgPage.waitForFunction(() => /Saved\./.test(document.body.innerText), { timeout: 30000 });
+  const savedPage = (await sql`select couple_names, published, aso_ebi_enabled, gifts_enabled from public.wedding_pages where event_id = ${wedEventId}`)[0];
+  step("organizer saves the page and switches everything on", savedPage?.couple_names === "Tunde & Amaka" && savedPage.published && savedPage.aso_ebi_enabled && savedPage.gifts_enabled, JSON.stringify(savedPage));
+
+  await orgPage.type('input[name="title"]', "Church service");
+  await orgPage.type('input[name="place"]', "RCCG, Yaba");
+  await orgPage.evaluate(() => document.querySelector('input[name="title"]').form.requestSubmit());
+  await orgPage.waitForFunction(() => /RCCG, Yaba/.test(document.body.innerText), { timeout: 30000 });
+  step("programme item is added and listed", /Church service/.test(await text(orgPage)));
+
+  await (await orgPage.$('[data-testid="photo-input"]')).uploadFile(pngPath);
+  await orgPage.waitForFunction(() => document.querySelectorAll('[data-testid="photos"] img').length === 1, { timeout: 90000 });
+  const photo = (await sql`select path from public.wedding_photos where event_id = ${wedEventId}`)[0];
+  weddingPaths.push(photo?.path);
+  const stored = await fetch(`${SB}/storage/v1/object/public/wedding-photos/${photo.path}`);
+  const storedBytes = Buffer.from(await stored.arrayBuffer());
+  const dims = await orgPage.evaluate(() => {
+    const i = document.querySelector('[data-testid="photos"] img');
+    return [i.naturalWidth, i.naturalHeight];
+  });
+  step(
+    "a 2400x1800 PNG is shrunk in the browser and stored as a JPEG of at most 1600px",
+    /\.jpg$/.test(photo.path) && stored.headers.get("content-type") === "image/jpeg" && storedBytes[0] === 0xff && storedBytes[1] === 0xd8 && Math.max(...dims) <= 1600 && Math.max(...dims) > 1000 && storedBytes.length < 3 * 1024 * 1024,
+    `${photo.path} ${stored.headers.get("content-type")} ${dims} ${storedBytes.length}`,
+  );
+  await orgPage.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Make cover")).click());
+  await orgPage.waitForFunction(() => /\bCover\b/.test(document.body.innerText), { timeout: 30000 });
+  step("organizer picks the cover photo", (await sql`select cover_path from public.wedding_pages where event_id = ${wedEventId}`)[0].cover_path === photo.path);
+  await orgPage.screenshot({ path: shots + "wedding-1-admin.png", fullPage: true });
+
+  await guest.goto(`${APP}/w/${wedSlug}`, { waitUntil: "networkidle2" });
+  const pub1 = await text(guest);
+  const imgs = await guest.evaluate(() => [...document.images].map((i) => [i.complete, i.naturalWidth]));
+  step("guests see the couple, story, programme and dress code; HTML in the story stays text", /Tunde & Amaka/.test(pub1) && /TundeWedsAmaka/.test(pub1) && /We met at UNILAG\. <b>Not bold<\/b>/.test(pub1) && /Church service/.test(pub1) && /RCCG, Yaba/.test(pub1) && /Gold and emerald green/.test(pub1), pub1.slice(0, 400));
+  step("cover and gallery photos load on the public page", imgs.length >= 2 && imgs.every(([done, w]) => done && w > 0), JSON.stringify(imgs));
+  step("no aso-ebi section until there are options; gift form and bank details are shown", !/Choose your aso-ebi/i.test(pub1) && /Send a cash gift/.test(pub1) && /GTBank 0123456789/.test(pub1), pub1.slice(-400));
+  const og = await guest.evaluate(() => [...document.querySelectorAll('meta[property^="og:"]')].map((m) => `${m.getAttribute("property")}=${m.content}`).join(" | "));
+  step("WhatsApp preview tags carry the names and the cover photo", /og:title=Tunde & Amaka/.test(og) && /og:image=.*wedding-photos/.test(og), og);
+
+  await orgPage.goto(`${APP}/dashboard/events/${wedEventId}/wedding/aso-ebi`, { waitUntil: "networkidle2" });
+  const addOpt = async (name, price, qty) => {
+    await orgPage.type('input[name="name"]', name);
+    await orgPage.type('input[name="price"]', price);
+    if (qty) await orgPage.type('input[name="quantity"]', qty);
+    await orgPage.evaluate(() => document.querySelector('input[name="price"]').form.requestSubmit());
+    await orgPage.waitForFunction((n) => document.body.innerText.includes(n) && !document.querySelector('input[name="name"]').value, { timeout: 30000 }, name);
+  };
+  await addOpt("Ladies lace + gele", "15000", "2");
+  await addOpt("Mens cap", "5000", "");
+  step("organizer adds two aso-ebi options", (await sql`select count(*)::int n from public.aso_ebi_options where event_id = ${wedEventId}`)[0].n === 2);
+  await orgPage.type('input[name="name"]', "Too cheap");
+  await orgPage.type('input[name="price"]', "50");
+  await orgPage.evaluate(() => document.querySelector('input[name="price"]').form.requestSubmit());
+  await orgPage.waitForFunction(() => /at least ₦100/.test(document.body.innerText), { timeout: 30000 });
+  step("a price under ₦100 is refused with a clear message", (await sql`select count(*)::int n from public.aso_ebi_options where event_id = ${wedEventId}`)[0].n === 2);
+
+  const settledW = (page) =>
+    page.waitForFunction((o) => (location.origin === o && (location.pathname.startsWith("/r/") || location.search.includes("payment="))) || document.body?.innerText.includes("guest never came back"), { timeout: 60000 }, new URL(APP).origin);
+  const orderBy = async (phone) => (await sql`select id, status, amount_kobo, fee_kobo, quantity, receipt_token, collected from public.aso_ebi_orders where event_id = ${wedEventId} and phone = ${phone} order by created_at desc limit 1`)[0];
+  const giftBy = async (name) => (await sql`select id, status, amount_kobo, fee_kobo, receipt_token, message, show_message, anonymous from public.gifts where event_id = ${wedEventId} and giver_name = ${name} order by created_at desc limit 1`)[0];
+  const wedOutbox = async (type) => (await sql`select count(*)::int n from public.automation_outbox where event_type = ${type} and payload->'event'->>'id' = ${wedEventId}`)[0].n;
+  const buyAso = async (page, { option, qty = 1, name, phone, mail }) => {
+    await page.goto(`${APP}/w/${wedSlug}`, { waitUntil: "networkidle2" });
+    const labels = await page.$$eval('input[name="optionId"]', (els) => els.map((e) => e.closest("label").innerText));
+    const radios = await page.$$('input[name="optionId"]');
+    await radios[labels.findIndex((l) => l.includes(option))].click();
+    await page.click("#aso-qty", { clickCount: 3 });
+    await page.type("#aso-qty", String(qty));
+    await page.type("#aso-name", name);
+    await page.type("#aso-phone", phone);
+    await page.type("#aso-email", mail);
+    await page.type("#aso-note", "size 14");
+    const summary = await page.$eval('[data-testid="aso-summary"]', (e) => e.innerText);
+    await page.evaluate(() => document.querySelector("#aso-ebi form button[type=submit]").click());
+    await settledW(page);
+    return summary;
+  };
+
+  mock.setMode("success");
+  const wedBefore = mock.payments.size;
+  const asoSummary = await buyAso(guest, { option: "Ladies lace", name: "Bisi Ade", phone: "0806 222 0001", mail: "bisi.aso@example.com" });
+  const ord1 = await orderBy("+2348062220001");
+  step("guest sees ₦15,000 + ₦375 fee = ₦15,375 before paying", /₦15,000/.test(asoSummary) && /₦375/.test(asoSummary) && /₦15,375/.test(asoSummary), asoSummary);
+  const rcpt1 = await text(guest);
+  step("paying for aso-ebi lands on the receipt page", guest.url().includes(`/r/${ord1.receipt_token}`) && /Ladies lace \+ gele × 1/.test(rcpt1) && /₦15,375/.test(rcpt1) && /Bisi Ade/.test(rcpt1) && /Thank you/.test(rcpt1), `${guest.url()} ${rcpt1.slice(0, 300)}`);
+  step("order is paid with the fee recorded; Flutterwave was asked for exactly 15375.00", ord1.status === "paid" && Number(ord1.amount_kobo) === 1537500 && Number(ord1.fee_kobo) === 37500 && [...mock.payments.values()].slice(wedBefore).some((p) => p.amount === 15375 && p.meta?.purpose === "aso_ebi"), JSON.stringify(ord1));
+  const asoTx = [...mock.payments.values()].find((p) => p.meta?.purpose === "aso_ebi");
+  await guest.goto(`${APP}/api/payments/flutterwave/callback?status=successful&tx_ref=${asoTx.tx_ref}&transaction_id=${asoTx.id}`, { waitUntil: "networkidle2" });
+  const asoHook = await hook({ event: "charge.completed", data: { id: asoTx.id, tx_ref: asoTx.tx_ref } }, process.env.FLW_WEBHOOK_HASH);
+  step(
+    "replaying the redirect and the webhook doesn't duplicate the order or the n8n message",
+    guest.url().includes("/r/") && asoHook.status === 200 && (await wedOutbox("aso_ebi.paid")) === 1 && (await sql`select count(*)::int n from public.aso_ebi_orders where event_id = ${wedEventId} and status = 'paid'`)[0].n === 1,
+  );
+
+  mock.setMode("abandon");
+  const guest2 = await newGuest();
+  await buyAso(guest2, { option: "Ladies lace", name: "Webhook Wale", phone: "0806 222 0002", mail: "wale@example.com" });
+  const ord2 = await orderBy("+2348062220002");
+  step("an order whose guest never returns waits as pending", ord2.status === "pending");
+  const pay2w = (await sql`select tx_ref from public.payments where aso_ebi_order_id = ${ord2.id}`)[0];
+  const done2 = await (await fetch(`http://localhost:${MOCK_PORT}/__complete`, { method: "POST", body: JSON.stringify({ tx_ref: pay2w.tx_ref, mode: "success" }) })).json();
+  await hook({ event: "charge.completed", data: { id: done2.id, tx_ref: pay2w.tx_ref } }, process.env.FLW_WEBHOOK_HASH);
+  step("the webhook alone confirms it", (await orderBy("+2348062220002")).status === "paid" && (await wedOutbox("aso_ebi.paid")) === 2);
+
+  mock.setMode("success");
+  await guest.goto(`${APP}/w/${wedSlug}`, { waitUntil: "networkidle2" });
+  const soldOut = await guest.$$eval('input[name="optionId"]', (els) => els.map((e) => [e.closest("label").innerText, e.disabled]));
+  step("with both pieces taken, the ladies option shows sold out and can't be picked", soldOut.some(([t, d]) => /Ladies lace/.test(t) && /Sold out/.test(t) && d), JSON.stringify(soldOut));
+  const capSummary = await buyAso(guest, { option: "Mens cap", qty: 3, name: "Cap Buyer", phone: "0806 222 0003", mail: "cap@example.com" });
+  const ord3 = await orderBy("+2348062220003");
+  step("3 caps at ₦5,000 + ₦375 fee (fee on the whole order) = ₦15,375", /×\s*3/.test(capSummary) && /₦15,375/.test(capSummary) && Number(ord3.amount_kobo) === 1537500 && Number(ord3.fee_kobo) === 37500 && ord3.status === "paid", `${capSummary} ${JSON.stringify(ord3)}`);
+
+  const giveGift = async (page, { amount, name, mail, message = "", show = false, anon = false }) => {
+    await page.goto(`${APP}/w/${wedSlug}`, { waitUntil: "networkidle2" });
+    await page.type("#gift-amount", amount);
+    await page.type("#gift-name", name);
+    await page.type("#gift-email", mail);
+    if (message) await page.type("#gift-message", message);
+    if (show) await page.click('input[name="showMessage"]');
+    if (anon) await page.click('input[name="anonymous"]');
+    const summary = await page.$eval('[data-testid="gift-summary"]', (e) => e.innerText);
+    await page.evaluate(() => document.querySelector("#gift form button[type=submit]").click());
+    await settledW(page);
+    return summary;
+  };
+  const giftSummary = await giveGift(guest, { amount: "20000", name: "Aunty Funmi", mail: "funmi@example.com", message: "God bless your home", show: true });
+  const gift1 = await giftBy("Aunty Funmi");
+  step("gift: ₦20,000 + ₦500 fee = ₦20,500, then a thank-you receipt", /₦20,500/.test(giftSummary) && gift1.status === "paid" && Number(gift1.amount_kobo) === 2050000 && Number(gift1.fee_kobo) === 50000 && guest.url().includes(`/r/${gift1.receipt_token}`) && /Gift receipt/i.test(await text(guest)), `${giftSummary} ${JSON.stringify(gift1)}`);
+  await giveGift(guest, { amount: "10000", name: "Secret Santa", mail: "santa@example.com", message: "Wishing you joy", show: true, anon: true });
+  const gift2 = await giftBy("Secret Santa");
+  step("an anonymous gift with a shown message is also paid", gift2.status === "paid" && gift2.anonymous && gift2.show_message);
+  await giveGift(guest, { amount: "5000", name: "Private Pat", mail: "pat@example.com", message: "Just for you two" });
+  mock.setMode("underpay");
+  await giveGift(guest, { amount: "7000", name: "Short Sam", mail: "sam@example.com", message: "Short payment note", show: true });
+  const gift3 = await giftBy("Short Sam");
+  step("an underpaid gift is not accepted and stays off the page", gift3.status === "pending", JSON.stringify(gift3));
+  mock.setMode("success");
+
+  await guest.goto(`${APP}/w/${wedSlug}`, { waitUntil: "networkidle2" });
+  const book = await guest.$eval('[data-testid="guestbook"]', (e) => e.innerText);
+  const html2 = await guest.content();
+  step("guestbook shows the messages people agreed to show, with the right names", /God bless your home/.test(book) && /Aunty Funmi/.test(book) && /Wishing you joy/.test(book) && /Anonymous/.test(book), book);
+  step(
+    "the page never shows hidden names, private messages, unpaid gifts or any amount in the guestbook",
+    !/Secret Santa/.test(html2) && !/Just for you two/.test(html2) && !/Private Pat/.test(html2) && !/Short payment note/.test(html2) && !/Short Sam/.test(html2) && !/₦|\d{2},\d{3}/.test(book),
+    book,
+  );
+  await guest.screenshot({ path: shots + "wedding-2-public.png", fullPage: true });
+
+  await orgPage.goto(`${APP}/dashboard/events/${wedEventId}/wedding/aso-ebi`, { waitUntil: "networkidle2" });
+  const asoAdmin = await text(orgPage);
+  step("organizer sees 3 paid orders, 5 pieces and ₦45,000 received after fees", /Paid orders\s*3/i.test(asoAdmin) && /Pieces sold\s*5/i.test(asoAdmin) && /You receive\s*₦45,000/i.test(asoAdmin) && /Bisi Ade/.test(asoAdmin) && /size 14/.test(asoAdmin), asoAdmin.replace(/\n+/g, " | ").slice(0, 500));
+  await orgPage.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Mark collected")).click());
+  await orgPage.waitForFunction(() => /Collected ✓/.test(document.body.innerText), { timeout: 30000 });
+  step("marking an order collected is saved", (await sql`select count(*)::int n from public.aso_ebi_orders where event_id = ${wedEventId} and collected`)[0].n === 1);
+  await orgPage.screenshot({ path: shots + "wedding-3-aso-ebi.png", fullPage: true });
+
+  const csv = (path) =>
+    orgPage.evaluate(async (u) => {
+      const r = await fetch(u);
+      const b = new Uint8Array(await r.arrayBuffer());
+      return { status: r.status, bom: [...b.slice(0, 3)], body: new TextDecoder().decode(b) };
+    }, `${APP}${path}`);
+  const asoCsv = await csv(`/dashboard/events/${wedEventId}/wedding/aso-ebi.csv`);
+  step("aso-ebi CSV: UTF-8 BOM, header, phones kept as text, paid orders only", asoCsv.status === 200 && asoCsv.bom.join() === "239,187,191" && /Aso-ebi,Quantity/.test(asoCsv.body) && asoCsv.body.includes('"=""+2348062220001"""') && /Bisi Ade/.test(asoCsv.body) && asoCsv.body.trim().split("\r\n").length === 4, asoCsv.body.slice(0, 500));
+  const giftCsv = await csv(`/dashboard/events/${wedEventId}/wedding/gifts.csv`);
+  step("gifts CSV includes the couple-only details but not unpaid gifts", giftCsv.status === 200 && /Secret Santa/.test(giftCsv.body) && /Just for you two/.test(giftCsv.body) && /From,Phone,Email/.test(giftCsv.body) && !/Short Sam/.test(giftCsv.body), giftCsv.body.slice(0, 500));
+
+  await orgPage.goto(`${APP}/dashboard/events/${wedEventId}/wedding/gifts`, { waitUntil: "networkidle2" });
+  const giftAdmin = await text(orgPage);
+  step("gifts tab: 3 paid gifts, ₦35,000 received, hidden names and private messages visible to the couple", /Gifts received\s*3/i.test(giftAdmin) && /You receive\s*₦35,000/i.test(giftAdmin) && /Secret Santa/.test(giftAdmin) && /name hidden on page/.test(giftAdmin) && /Private: only you can see this/.test(giftAdmin) && !/Short Sam/.test(giftAdmin), giftAdmin.replace(/\n+/g, " | ").slice(0, 600));
+  await orgPage.screenshot({ path: shots + "wedding-4-gifts.png", fullPage: true });
+
+  const wedBal = (await sql`select public.org_balance(${org.id}) as b`)[0].b;
+  step("₦45,000 of aso-ebi and ₦35,000 of gifts join the same balance, clearing for 24h", Number(wedBal.clearing_kobo) === 8000000, JSON.stringify(wedBal));
+
+  let wedMsgs = [];
+  for (let i = 0; i < 20; i++) {
+    wedMsgs = await sql`select event_type, status from public.automation_outbox where payload->'event'->>'id' = ${wedEventId} order by id`;
+    if (wedMsgs.length === 6 && wedMsgs.every((r) => r.status === "sent")) break;
+    await sleep(2000);
+  }
+  step("3 aso_ebi.paid and 3 gift.received messages reached n8n", wedMsgs.filter((m) => m.event_type === "aso_ebi.paid").length === 3 && wedMsgs.filter((m) => m.event_type === "gift.received").length === 3 && wedMsgs.every((m) => m.status === "sent"), JSON.stringify(wedMsgs));
+
+  await orgPage.goto(`${APP}/dashboard/events/${wedEventId}/wedding`, { waitUntil: "networkidle2" });
+  await orgPage.click('input[name="published"]');
+  await orgPage.evaluate(() => document.querySelector("#coupleNames").form.requestSubmit());
+  await orgPage.waitForFunction(() => /Saved\./.test(document.body.innerText), { timeout: 30000 });
+  const hidden = await guest.goto(`${APP}/w/${wedSlug}`, { waitUntil: "networkidle2" });
+  step("switching the page off hides it from guests again", hidden.status() === 404, String(hidden.status()));
+
   step("no JavaScript errors in the organizer's browser", jsErrors.length === 0, jsErrors.join(" | "));
 } catch (err) {
   step("test run completed without an exception", false, err.stack?.split("\n").slice(0, 4).join(" | ") ?? err);
 } finally {
   await browser?.close().catch(() => {});
   await mock.close();
-  if (eventId) await sql`delete from public.automation_outbox where payload->'event'->>'id' = ${eventId} or payload->'organizer'->>'email' = ${email}`;
+  if (eventId) await sql`delete from public.automation_outbox where payload->'event'->>'id' = ${eventId} or payload->'event'->>'id' = ${wedEventId ?? "00000000-0000-0000-0000-000000000000"} or payload->'organizer'->>'email' = ${email}`;
+  // Deleting the account doesn't delete files in storage
+  for (const path of weddingPaths.filter(Boolean)) await fetch(`${SB}/storage/v1/object/wedding-photos/${path}`, { method: "DELETE", headers: { apikey: SECRET, Authorization: `Bearer ${SECRET}` } }).catch(() => {});
   if (userId) {
     await fetch(`${SB}/auth/v1/admin/users/${userId}`, { method: "DELETE", headers: adminHeaders });
     const [left] = await sql`select (select count(*)::int from auth.users where id = ${userId}) users, (select count(*)::int from public.events where id = ${eventId ?? "00000000-0000-0000-0000-000000000000"}) events`;

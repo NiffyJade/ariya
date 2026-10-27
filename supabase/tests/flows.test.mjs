@@ -991,7 +991,6 @@ await test("small caps stop pages growing without limit; prices have a floor", a
 
 await test("aso-ebi orders: the total must match price x quantity (+fee), and stock can't be oversold", async () => {
   await asService();
-  const order = (opt, qty, amount, fee, n = 1) => db.query(`select public.create_aso_ebi_order($1, $2, 'Ngozi Eze', '+234806000000${n}', 'Ngozi@Example.com', $3, 'size 14', $4, $5)`, [wedEvent, opt, qty, amount, fee]);
   const ok = (await one(`select public.create_aso_ebi_order($1, $2, 'Ngozi Eze', '+2348060000001', 'Ngozi@Example.com', 1, 'size 14', 1537500, 37500) as r`, [wedEvent, ladiesOpt])).r;
   assert(/^[a-f0-9]{36}$/.test(ok.receipt_token), JSON.stringify(ok));
   const row = await one(`select email, status, quantity, fee_kobo, option_name from public.aso_ebi_orders where id = $1`, [ok.order_id]);
@@ -1062,7 +1061,7 @@ await test("aso-ebi payments confirm the order once, notify n8n once, and refuse
   const msgs = await db.query(`select payload from public.automation_outbox where event_type = 'aso_ebi.paid' and payload->'order'->>'id' = $1`, [asoOrder]);
   assert(msgs.rows.length === 1, `expected 1 aso_ebi.paid message, got ${msgs.rows.length}`);
   const p = msgs.rows[0].payload;
-  assert(p.buyer.email === "bisi@example.com" && p.order.quantity === 2 && p.order.option_name === "Mens cap" && p.couple === "Tunde & Amaka" && p.organizer.email === "ada@example.com", JSON.stringify(p));
+  assert(p.buyer.email === "bisi@example.com" && p.order.quantity === 2 && p.order.option_name === "Mens cap" && p.order.fee_kobo === 75000 && p.couple === "Tunde & Amaka" && p.organizer.email === "ada@example.com", JSON.stringify(p));
 });
 
 await test("gift payments: same guarantees, and the message and anonymity choices travel with the notification", async () => {
@@ -1078,7 +1077,7 @@ await test("gift payments: same guarantees, and the message and anonymity choice
   const msgs = await db.query(`select payload from public.automation_outbox where event_type = 'gift.received' and payload->'gift'->>'id' = $1`, [giftRow]);
   assert(msgs.rows.length === 1, `expected 1 gift.received message, got ${msgs.rows.length}`);
   const p = msgs.rows[0].payload;
-  assert(p.giver.name === "Aunty Funmi" && p.gift.message === "Congratulations!" && p.gift.anonymous === true && p.gift.amount_kobo === 2075000 && /^[a-f0-9]{36}$/.test(p.gift.receipt_token), JSON.stringify(p));
+  assert(p.giver.name === "Aunty Funmi" && p.gift.message === "Congratulations!" && p.gift.anonymous === true && p.gift.fee_kobo === 75000 && p.gift.show_message === true && p.gift.amount_kobo === 2075000 && /^[a-f0-9]{36}$/.test(p.gift.receipt_token), JSON.stringify(p));
 });
 
 await test("gift and aso-ebi money joins the workspace balance, net of fees, and clears after 24 hours", async () => {

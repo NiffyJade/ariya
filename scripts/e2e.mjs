@@ -9,6 +9,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
+import { makePng } from "./make-png.mjs";
 import puppeteer from "puppeteer-core";
 
 const APP = process.env.E2E_APP_URL ?? "http://localhost:3000";
@@ -43,6 +44,7 @@ let userId;
 const extraUserIds = [];
 let browser;
 let eventId;
+const weddingPaths = [];
 try {
   const created = await fetch(`${SB}/auth/v1/admin/users`, {
     method: "POST",
@@ -519,13 +521,32 @@ try {
 
   // Someone with no access to the event must get "not found" on every one of its screens
   const blocked = [];
-  for (const sub of ["", "/tasks", "/budget", "/gate", "/checkin", "/messages"]) {
+  for (const sub of ["", "/tasks", "/budget", "/gate", "/checkin", "/messages", "/wedding", "/wedding/aso-ebi", "/wedding/gifts"]) {
     const res = await kemi.goto(`${APP}/dashboard/events/${eventId}${sub}`, { waitUntil: "networkidle2" });
     const t = await text(kemi);
     if (!(res.status() === 404 || /could not be found/i.test(t)) || /Export CSV|Gate links|earnings/i.test(t)) blocked.push(sub || "/");
   }
   const csvOutsider = await kemi.evaluate(async (id) => (await fetch(`/dashboard/events/${id}/guests.csv`)).status, eventId);
-  step("a person with no access gets 'not found' on every screen of the event, and the CSV is refused", blocked.length === 0 && csvOutsider === 404, `leaking: ${blocked.join(", ")} csv: ${csvOutsider}`);
+  const weddingCsvOutsider = await kemi.evaluate(async (id) => [(await fetch(`/dashboard/events/${id}/wedding/gifts.csv`)).status, (await fetch(`/dashboard/events/${id}/wedding/aso-ebi.csv`)).status], eventId);
+  step("a person with no access gets 'not found' on every screen of the event, and the CSV is refused", blocked.length === 0 && csvOutsider === 404 && weddingCsvOutsider.every((c) => c === 404), `leaking: ${blocked.join(", ")} csv: ${csvOutsider} ${weddingCsvOutsider}`);
+
+// ---------- Couple's page: publish, photo upload through the real server, public view ----------
+  await org.goto(`${APP}/dashboard/events/${eventId}/wedding`, { waitUntil: "networkidle2" });
+  await org.type("#coupleNames", "Ife & Kunle");
+  await org.type("#story", "Two friends and a very long story.");
+  await org.click('input[name="published"]');
+  await org.evaluate(() => document.querySelector("#coupleNames").form.requestSubmit());
+  await org.waitForFunction(() => /Saved./.test(document.body.innerText), { timeout: 30000 });
+  const pngPath = `${tmpdir()}/ariya-e2e-live-photo-${stamp}.png`;
+  makePng(3000, 2000, pngPath);
+  await (await org.$('[data-testid="photo-input"]')).uploadFile(pngPath);
+  await org.waitForFunction(() => document.querySelectorAll('[data-testid="photos"] img').length === 1, { timeout: 90000 });
+  const livePhoto = (await sql`select path from public.wedding_photos where event_id = ${eventId}`)[0];
+  weddingPaths.push(livePhoto?.path);
+  step("a 3000x2000 photo uploads through the deployed app and is stored as a JPEG", /.jpg$/.test(livePhoto?.path ?? ""), JSON.stringify(livePhoto));
+  await guest.goto(`${APP}/w/${slug}`, { waitUntil: "networkidle2" });
+  const liveImgs = await guest.evaluate(() => [...document.images].map((i) => i.complete && i.naturalWidth > 0));
+  step("the public couple's page shows the names, story and photo", /Ife & Kunle/.test(await text(guest)) && /very long story/.test(await text(guest)) && liveImgs.length >= 1 && liveImgs.every(Boolean), JSON.stringify(liveImgs));
 
   // ---------- The event is over ----------
   await sql`update public.events set starts_at = now() - interval '2 days' where id = ${eventId}`;
@@ -569,6 +590,7 @@ try {
   await browser?.close().catch(() => {});
   // Cleanup: deleting the user cascades org → events → registrations → tickets → payments
   if (eventId) await sql`delete from public.automation_outbox where payload->'event'->>'id' = ${eventId}`;
+  for (const path of weddingPaths.filter(Boolean)) await fetch(`${SB}/storage/v1/object/wedding-photos/${path}`, { method: "DELETE", headers: { apikey: SECRET, Authorization: `Bearer ${SECRET}` } }).catch(() => {});
   for (const id of extraUserIds) await fetch(`${SB}/auth/v1/admin/users/${id}`, { method: "DELETE", headers: adminHeaders });
   if (userId) {
     await fetch(`${SB}/auth/v1/admin/users/${userId}`, { method: "DELETE", headers: adminHeaders });

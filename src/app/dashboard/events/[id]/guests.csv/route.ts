@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { cell, csvResponse, phoneCell } from "@/lib/csv";
 import { createClient } from "@/lib/supabase/server";
 import { findEventAccess } from "@/lib/workspace";
 
@@ -13,20 +14,6 @@ type Row = {
   ticket_types: { name: string } | null;
   tickets: { code: string; checked_in_at: string | null } | null;
 };
-
-// Phones are stored as validated E.164 (database constraint), so they can't hold a formula.
-// The cell ="+234…" (CSV-escaped) makes Excel keep the leading + instead of turning the
-// number into 2.35E+12.
-function phoneCell(e164: string) {
-  return /^\+[1-9][0-9]{7,14}$/.test(e164) ? `"=""${e164}"""` : cell(e164);
-}
-
-function cell(value: unknown) {
-  let s = value == null ? "" : String(value);
-  // Stop spreadsheet formula injection from guest-entered text
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -64,15 +51,8 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
       cell(r.tickets?.checked_in_at ?? ""),
       cell(r.created_at),
       ...questionLabels.map((q) => cell(r.answers?.[q] ?? "")),
-    ].join(","),
+    ],
   );
 
-  // BOM so Excel opens UTF-8 names (e.g. Ọlá, Chukwuemeka) correctly
-  const csv = "﻿" + [header.map(cell).join(","), ...lines].join("\r\n");
-  return new NextResponse(csv, {
-    headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${event.slug}-guests.csv"`,
-    },
-  });
+  return csvResponse(`${event.slug}-guests.csv`, header, lines);
 }

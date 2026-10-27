@@ -182,5 +182,29 @@ test("event.published emails the organizer a WhatsApp share link", () => {
   assert(out[0].to === "ada@example.com" && out[0].html.includes("wa.me"), JSON.stringify(out[0]));
 });
 
+
+const weddingEvent = { id: "e-wed", slug: "tunde-amaka", title: "Tunde & Amaka" };
+test("aso_ebi.paid sends the buyer a receipt and tells the couple what they receive", () => {
+  const order = { id: "o1", option_name: "Ladies <lace>", quantity: 2, amount_kobo: 3075000, fee_kobo: 75000, note: "sizes 12 & 14", receipt_token: "a".repeat(36) };
+  const buyer = { name: "Bisi Ade", phone: "+2348060001234", email: "bisi@example.com" };
+  const out = deliver("aso_ebi.paid", { order, buyer, event: weddingEvent, couple: "Tunde & Amaka", organizer });
+  const sms = out.find((m) => m.channel === "sms");
+  const mails = out.filter((m) => m.channel === "email");
+  assert(sms && sms.to === "2348060001234" && sms.text.includes("https://ariya.ng/r/" + "a".repeat(36)), JSON.stringify(sms));
+  const mine = mails.find((m) => m.to === "bisi@example.com");
+  assert(mine && mine.html.includes("Ladies &lt;lace&gt;") && !mine.html.includes("<lace>"), "buyer email missing or unescaped");
+  const theirs = mails.find((m) => m.to === "ada@example.com");
+  assert(theirs && theirs.html.includes("30,000") && theirs.html.includes("/wedding/aso-ebi"), "organizer email should show the net amount: " + (theirs && theirs.html));
+});
+
+test("gift.received thanks the giver and shows the couple the message and the net amount", () => {
+  const gift = { id: "g1", amount_kobo: 2075000, fee_kobo: 75000, message: "God bless <you>", show_message: true, anonymous: true, receipt_token: "b".repeat(36) };
+  const out = deliver("gift.received", { gift, giver: { name: "Aunty Funmi", phone: null, email: "funmi@example.com" }, event: weddingEvent, couple: "Tunde & Amaka", organizer });
+  assert(!out.some((m) => m.channel === "sms"), "no phone means no SMS");
+  const thanks = out.find((m) => m.to === "funmi@example.com");
+  assert(thanks && thanks.html.includes("20,750") && thanks.html.includes("/r/" + "b".repeat(36)), "giver email");
+  const note = out.find((m) => m.to === "ada@example.com");
+  assert(note && note.subject.includes("20,000") && note.html.includes("God bless &lt;you&gt;") && note.html.includes("hide their name"), JSON.stringify(note));
+});
 console.log(`\n${passed} passed, ${failures.length} failed`);
 process.exit(failures.length ? 1 : 0);
