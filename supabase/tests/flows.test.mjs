@@ -954,6 +954,193 @@ await test("a workspace can have at most 20 open invites", async () => {
   await expectError(`select public.create_invite($1, 'staff', 'one too many', null)`, [org.id], "TOO_MANY_INVITES");
 });
 
+// --- Couple's page, aso-ebi orders, gifts ------------------------------------
+let wedEvent, ladiesOpt, capsOpt;
+const asService = async () => { await db.exec("reset role"); await db.exec("set role service_role"); };
+const payRow = (cols, vals) => db.query(`insert into public.payments (${cols}) values (${vals.map((_, i) => `$${i + 1}`).join(", ")})`, vals);
+
+await test("owners manage the couple's page, programme, photos and aso-ebi options; staff and strangers can't", async () => {
+  await db.exec("reset role");
+  wedEvent = (await one(`insert into public.events (org_id, slug, title, starts_at, status, fee_mode) values ($1, 'wed-event-op56', 'Tunde & Amaka', now() + interval '40 days', 'published', 'pass') returning id`, [org.id])).id;
+  await asUser(owner);
+  await db.query(`insert into public.wedding_pages (event_id, couple_names, story, published, aso_ebi_enabled, gifts_enabled) values ($1, 'Tunde & Amaka', 'We met at UNILAG.', true, true, true)`, [wedEvent]);
+  await db.query(`insert into public.wedding_schedule (event_id, starts_at, title, place) values ($1, now() + interval '40 days', 'Church service', 'RCCG')`, [wedEvent]);
+  await db.query(`insert into public.wedding_photos (event_id, path) values ($1, 'x/y.jpg')`, [wedEvent]);
+  ladiesOpt = (await one(`insert into public.aso_ebi_options (event_id, name, price_kobo, quantity) values ($1, 'Ladies lace + gele', 1500000, 2) returning id`, [wedEvent])).id;
+  capsOpt = (await one(`insert into public.aso_ebi_options (event_id, name, price_kobo) values ($1, 'Mens cap', 500000) returning id`, [wedEvent])).id;
+  await db.exec("reset role");
+  for (const uid of [staff, stranger]) {
+    await asUser(uid);
+    for (const t of ["wedding_pages", "wedding_schedule", "wedding_photos", "aso_ebi_options"]) assert((await db.query(`select 1 from public.${t}`)).rows.length === 0, `${t} readable`);
+    await expectError(`insert into public.wedding_schedule (event_id, starts_at, title) values ($1, now(), 'x')`, [wedEvent], "row-level security");
+    await expectError(`insert into public.aso_ebi_options (event_id, name, price_kobo) values ($1, 'x', 20000)`, [wedEvent], "row-level security");
+    await db.exec("reset role");
+  }
+  await db.exec("set role anon");
+  assert((await db.query(`select 1 from public.wedding_pages`)).rows.length === 0, "anon can read pages through the API");
+});
+
+await test("small caps stop pages growing without limit; prices have a floor", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  for (let i = 1; i < 12; i++) await db.query(`insert into public.wedding_photos (event_id, path) values ($1, $2)`, [wedEvent, `x/${i}.jpg`]);
+  await expectError(`insert into public.wedding_photos (event_id, path) values ($1, 'x/13.jpg')`, [wedEvent], "LIMIT_REACHED");
+  await expectError(`insert into public.aso_ebi_options (event_id, name, price_kobo) values ($1, 'cheap', 5000)`, [wedEvent], "check");
+  await expectError(`insert into public.wedding_pages (event_id, couple_names) values ($1, 'dup')`, [wedEvent], "duplicate key");
+});
+
+await test("aso-ebi orders: the total must match price x quantity (+fee), and stock can't be oversold", async () => {
+  await asService();
+  const order = (opt, qty, amount, fee, n = 1) => db.query(`select public.create_aso_ebi_order($1, $2, 'Ngozi Eze', '+234806000000${n}', 'Ngozi@Example.com', $3, 'size 14', $4, $5)`, [wedEvent, opt, qty, amount, fee]);
+  const ok = (await one(`select public.create_aso_ebi_order($1, $2, 'Ngozi Eze', '+2348060000001', 'Ngozi@Example.com', 1, 'size 14', 1537500, 37500) as r`, [wedEvent, ladiesOpt])).r;
+  assert(/^[a-f0-9]{36}$/.test(ok.receipt_token), JSON.stringify(ok));
+  const row = await one(`select email, status, quantity, fee_kobo, option_name from public.aso_ebi_orders where id = $1`, [ok.order_id]);
+  assert(row.email === "ngozi@example.com" && row.status === "pending" && Number(row.fee_kobo) === 37500 && row.option_name === "Ladies lace + gele", JSON.stringify(row));
+  await expectError(`select public.create_aso_ebi_order($1, $2, 'Tamper', '+2348060000002', 'a@b.co', 1, '', 1500000, 37500)`, [wedEvent, ladiesOpt], "AMOUNT_INVALID"); // fee left out
+  await expectError(`select public.create_aso_ebi_order($1, $2, 'Tamper', '+2348060000002', 'a@b.co', 1, '', 100, 0)`, [wedEvent, ladiesOpt], "AMOUNT_INVALID");
+  await expectError(`select public.create_aso_ebi_order($1, $2, 'Qty', '+2348060000002', 'a@b.co', 0, '', 0, 0)`, [wedEvent, ladiesOpt], "QUANTITY_INVALID");
+  await expectError(`select public.create_aso_ebi_order($1, $2, 'Qty', '+2348060000002', 'a@b.co', 21, '', 0, 0)`, [wedEvent, ladiesOpt], "QUANTITY_INVALID");
+  // stock is 2: the first order holds 1, a second of 1 fills it, a third is refused
+  await db.query(`select public.create_aso_ebi_order($1, $2, 'Second', '+2348060000003', 'b@b.co', 1, '', 1537500, 37500)`, [wedEvent, ladiesOpt]);
+  await expectError(`select public.create_aso_ebi_order($1, $2, 'Third', '+2348060000004', 'c@b.co', 1, '', 1537500, 37500)`, [wedEvent, ladiesOpt], "SOLD_OUT");
+  await db.exec("reset role");
+  await db.query(`update public.aso_ebi_orders set created_at = now() - interval '2 hours' where option_id = $1`, [ladiesOpt]); // checkout holds expire
+  await asService();
+  await db.query(`select public.create_aso_ebi_order($1, $2, 'Fourth', '+2348060000005', 'd@b.co', 2, '', 3075000, 75000)`, [wedEvent, ladiesOpt]);
+  // unlimited option, quantity 3
+  await db.query(`select public.create_aso_ebi_order($1, $2, 'Caps', '+2348060000006', 'e@b.co', 3, '', 1537500, 37500)`, [wedEvent, capsOpt]);
+});
+
+await test("aso-ebi and gift buying shuts when the page is unpublished, a feature is off, the option is inactive or the event is over", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  const tryOrder = async () => { await asService(); try { await db.query(`select public.create_aso_ebi_order($1, $2, 'Late', '+2348060000009', 'l@b.co', 1, '', 537500, 37500)`, [wedEvent, capsOpt]); return "ok"; } catch (e) { return e.message.replace(/^.*?(ORDERS_CLOSED|OPTION_UNAVAILABLE|EVENT_ENDED).*$/s, "$1"); } finally { await db.exec("reset role"); await asUser(owner); } };
+  const tryGift = async () => { await asService(); try { await db.query(`select public.create_gift($1, 'Late', null, 'l@b.co', 1037500, 37500, '', false, false)`, [wedEvent]); return "ok"; } catch (e) { return e.message.includes("GIFTS_CLOSED") ? "GIFTS_CLOSED" : e.message; } finally { await db.exec("reset role"); await asUser(owner); } };
+  assert((await tryOrder()) === "ok" && (await tryGift()) === "ok", "baseline should be open");
+  await db.query(`update public.wedding_pages set aso_ebi_enabled = false where event_id = $1`, [wedEvent]);
+  assert((await tryOrder()) === "ORDERS_CLOSED" && (await tryGift()) === "ok", "aso-ebi switch");
+  await db.query(`update public.wedding_pages set aso_ebi_enabled = true, gifts_enabled = false where event_id = $1`, [wedEvent]);
+  assert((await tryOrder()) === "ok" && (await tryGift()) === "GIFTS_CLOSED", "gifts switch");
+  await db.query(`update public.wedding_pages set gifts_enabled = true, published = false where event_id = $1`, [wedEvent]);
+  assert((await tryOrder()) === "ORDERS_CLOSED" && (await tryGift()) === "GIFTS_CLOSED", "unpublished page");
+  await db.query(`update public.wedding_pages set published = true where event_id = $1`, [wedEvent]);
+  await db.query(`update public.aso_ebi_options set active = false where id = $1`, [capsOpt]);
+  assert((await tryOrder()) === "OPTION_UNAVAILABLE", "inactive option");
+  await db.query(`update public.aso_ebi_options set active = true where id = $1`, [capsOpt]);
+  await db.exec("reset role");
+  await db.query(`update public.events set starts_at = now() - interval '13 hours' where id = $1`, [wedEvent]);
+  assert((await tryOrder()) === "EVENT_ENDED", "ended event");
+  await db.query(`update public.events set starts_at = now() + interval '40 days' where id = $1`, [wedEvent]);
+});
+
+await test("gifts: amount limits (₦100 to ₦5,000,000), and who pays the fee decides the arithmetic", async () => {
+  await asService();
+  const gift = (amount, fee) => db.query(`select public.create_gift($1, 'Uncle Emeka', '+2348070001111', 'emeka@example.com', $2, $3, 'God bless your home', true, false)`, [wedEvent, amount, fee]);
+  await gift(5037500 - 37500 + 37500, 37500); // ₦50,375 charged: ₦50,000 gift + ₦375... fee on top ("pass")
+  await expectError(`select public.create_gift($1, 'Tiny', null, 'a@b.co', 9999, 0, '', false, false)`, [wedEvent], "AMOUNT_INVALID");
+  await expectError(`select public.create_gift($1, 'Huge', null, 'a@b.co', 500000001, 0, '', false, false)`, [wedEvent], "AMOUNT_INVALID");
+  await expectError(`select public.create_gift($1, 'Tiny', null, 'a@b.co', 10000, 37500, '', false, false)`, [wedEvent], "AMOUNT_INVALID"); // base would be negative
+  await db.query(`select public.create_gift($1, 'Exactly ₦100', null, 'a@b.co', 10000, 0, '', false, false)`, [wedEvent]);
+});
+
+let asoTx, giftTx, asoOrder, giftRow;
+await test("aso-ebi payments confirm the order once, notify n8n once, and refuse underpayment or the wrong kind of payment", async () => {
+  await asService();
+  const o = (await one(`select public.create_aso_ebi_order($1, $2, 'Bisi Ade', '+2348060001234', 'bisi@example.com', 2, 'one size 12, one size 14', 1075000, 75000) as r`, [wedEvent, capsOpt])).r;
+  asoOrder = o.order_id;
+  asoTx = "ARY-ASO-test-1";
+  await payRow(["purpose", "aso_ebi_order_id", "tx_ref", "amount_kobo"], ["aso_ebi", asoOrder, asoTx, 1075000]);
+  await expectError(`select public.record_aso_ebi_payment($1, '77', 1000, '{}')`, [asoTx], "AMOUNT_MISMATCH");
+  await expectError(`select public.record_gift_payment($1, '77', 1075000, '{}')`, [asoTx], "PAYMENT_NOT_FOUND");
+  await expectError(`select public.record_successful_payment($1, '77', 1075000, '{}')`, [asoTx], "PAYMENT_NOT_FOUND");
+  await expectError(`select public.record_credit_topup($1, '77', 1075000, '{}')`, [asoTx], "PAYMENT_NOT_FOUND");
+  const a = (await one(`select public.record_aso_ebi_payment($1, '77', 1075000, '{}') as r`, [asoTx])).r;
+  const b = (await one(`select public.record_aso_ebi_payment($1, '77', 1075000, '{}') as r`, [asoTx])).r;
+  assert(a.receipt_token === o.receipt_token && b.receipt_token === a.receipt_token && a.slug === "wed-event-op56", JSON.stringify([a, b]));
+  const st = await one(`select status, paid_at from public.aso_ebi_orders where id = $1`, [asoOrder]);
+  assert(st.status === "paid" && st.paid_at, "order not marked paid");
+  const msgs = await db.query(`select payload from public.automation_outbox where event_type = 'aso_ebi.paid' and payload->'order'->>'id' = $1`, [asoOrder]);
+  assert(msgs.rows.length === 1, `expected 1 aso_ebi.paid message, got ${msgs.rows.length}`);
+  const p = msgs.rows[0].payload;
+  assert(p.buyer.email === "bisi@example.com" && p.order.quantity === 2 && p.order.option_name === "Mens cap" && p.couple === "Tunde & Amaka" && p.organizer.email === "ada@example.com", JSON.stringify(p));
+});
+
+await test("gift payments: same guarantees, and the message and anonymity choices travel with the notification", async () => {
+  await asService();
+  const g = (await one(`select public.create_gift($1, 'Aunty Funmi', '+2348051112222', 'funmi@example.com', 2075000, 75000, 'Congratulations!', true, true) as r`, [wedEvent])).r;
+  giftRow = g.gift_id;
+  giftTx = "ARY-GIFT-test-1";
+  await payRow(["purpose", "gift_id", "tx_ref", "amount_kobo"], ["gift", giftRow, giftTx, 2075000]);
+  await expectError(`select public.record_gift_payment($1, '88', 5, '{}')`, [giftTx], "AMOUNT_MISMATCH");
+  await expectError(`select public.record_aso_ebi_payment($1, '88', 2075000, '{}')`, [giftTx], "PAYMENT_NOT_FOUND");
+  await db.query(`select public.record_gift_payment($1, '88', 2075000, '{}')`, [giftTx]);
+  await db.query(`select public.record_gift_payment($1, '88', 2075000, '{}')`, [giftTx]);
+  const msgs = await db.query(`select payload from public.automation_outbox where event_type = 'gift.received' and payload->'gift'->>'id' = $1`, [giftRow]);
+  assert(msgs.rows.length === 1, `expected 1 gift.received message, got ${msgs.rows.length}`);
+  const p = msgs.rows[0].payload;
+  assert(p.giver.name === "Aunty Funmi" && p.gift.message === "Congratulations!" && p.gift.anonymous === true && p.gift.amount_kobo === 2075000 && /^[a-f0-9]{36}$/.test(p.gift.receipt_token), JSON.stringify(p));
+});
+
+await test("gift and aso-ebi money joins the workspace balance, net of fees, and clears after 24 hours", async () => {
+  await db.exec("reset role");
+  const before = (await one(`select public.org_balance($1) as b`, [org.id])).b;
+  // Bisi's order: ₦10,750 paid with ₦750 fee; Funmi's gift: ₦20,750 paid with ₦750 fee => ₦10,000 + ₦20,000 net
+  assert(Number(before.clearing_kobo) >= 3000000, `clearing should already include 3,000,000: ${JSON.stringify(before)}`);
+  const clearingFromThese = (await one(`select coalesce(sum(o.amount_kobo - o.fee_kobo), 0)::bigint s from public.aso_ebi_orders o where o.id = $1`, [asoOrder])).s;
+  assert(Number(clearingFromThese) === 1000000, `order net ${clearingFromThese}`);
+  await db.query(`update public.payments set verified_at = now() - interval '2 days' where tx_ref in ($1, $2)`, [asoTx, giftTx]);
+  const after = (await one(`select public.org_balance($1) as b`, [org.id])).b;
+  assert(Number(after.cleared_kobo) - Number(before.cleared_kobo) === 3000000 && Number(before.clearing_kobo) - Number(after.clearing_kobo) === 3000000, `cleared ${before.cleared_kobo} -> ${after.cleared_kobo}`);
+});
+
+await test("owners can mark paid fabric as collected; staff and strangers can't; unpaid orders can't be collected", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  await db.query(`select public.set_order_collected($1, true)`, [asoOrder]);
+  assert((await one(`select collected from public.aso_ebi_orders where id = $1`, [asoOrder])).collected === true, "not collected");
+  const unpaid = (await one(`select id from public.aso_ebi_orders where status = 'pending' limit 1`)).id;
+  await db.query(`select public.set_order_collected($1, true)`, [unpaid]);
+  assert((await one(`select collected from public.aso_ebi_orders where id = $1`, [unpaid])).collected === false, "an unpaid order was marked collected");
+  await db.exec("reset role");
+  for (const uid of [staff, stranger]) {
+    await asUser(uid);
+    await expectError(`select public.set_order_collected($1, false)`, [asoOrder], "FORBIDDEN");
+    await db.exec("reset role");
+  }
+});
+
+await test("orders, gifts and their payments are visible to owners and admins only, and can't be edited from the browser", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  assert((await db.query(`select id from public.aso_ebi_orders`)).rows.length >= 4 && (await db.query(`select id from public.gifts`)).rows.length >= 3, "owner can't read");
+  assert((await db.query(`select id from public.payments where purpose in ('aso_ebi', 'gift')`)).rows.length >= 2, "owner can't read their payments");
+  await expectError(`update public.gifts set amount_kobo = 1 where id = $1`, [giftRow], "row-level security").catch(async () => {
+    // an UPDATE with no matching policy simply affects 0 rows
+    const r = await db.query(`update public.gifts set amount_kobo = 1 where id = $1 returning id`, [giftRow]);
+    assert(r.rows.length === 0, "an owner edited a gift amount");
+  });
+  await expectError(`insert into public.gifts (event_id, giver_name, email, amount_kobo) values ($1, 'Fake', 'f@b.co', 100000)`, [wedEvent], "row-level security");
+  await db.exec("reset role");
+  for (const uid of [staff, stranger]) {
+    await asUser(uid);
+    for (const t of ["aso_ebi_orders", "gifts"]) assert((await db.query(`select 1 from public.${t}`)).rows.length === 0, `${t} readable`);
+    assert((await db.query(`select 1 from public.payments where purpose in ('aso_ebi', 'gift')`)).rows.length === 0, "wedding payments readable");
+    await db.exec("reset role");
+  }
+  await db.exec("set role anon");
+  await expectError(`select public.create_gift($1, 'x', null, 'a@b.co', 100000, 0, '', false, false)`, [wedEvent], "permission denied");
+  await expectError(`select public.record_gift_payment('x', 'y', 1, '{}')`, [], "permission denied");
+});
+
+await test("deleting the event deletes its page, orders, gifts and their payments", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  await db.query(`delete from public.events where id = $1`, [wedEvent]);
+  await db.exec("reset role");
+  const left = await one(`select (select count(*)::int from public.wedding_pages where event_id = $1) p, (select count(*)::int from public.aso_ebi_orders where event_id = $1) o, (select count(*)::int from public.gifts where event_id = $1) g, (select count(*)::int from public.payments where tx_ref in ($2, $3)) pay`, [wedEvent, asoTx, giftTx]);
+  assert(left.p === 0 && left.o === 0 && left.g === 0 && left.pay === 0, JSON.stringify(left));
+});
+
 await test("an organizer who checked in guests, sent a blast and requested a payout can be deleted", async () => {
   await db.exec("reset role");
   // owner has checked a guest in, created a blast, and requested a payout in the tests above
