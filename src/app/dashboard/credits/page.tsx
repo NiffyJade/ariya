@@ -28,13 +28,13 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="text-2xl font-bold">Messaging credits</h1>
+      <h1 className="text-2xl">Messaging credits</h1>
       <p className="text-sm text-muted">
         Used for SMS and email blasts to your guests. Tickets, reminders and payment nudges are free.
       </p>
 
       {notice && (
-        <p className={`mt-4 rounded-lg p-3 text-sm font-medium ${notice.tone === "ok" ? "bg-brand-soft text-brand-dark" : "bg-amber-50 text-amber-900"}`}>{notice.text}</p>
+        <p className={`mt-4 rounded-xl p-3 text-sm font-medium ${notice.tone === "ok" ? "bg-brand-soft text-brand-dark" : "bg-amber-50 text-amber-900"}`}>{notice.text}</p>
       )}
 
       <section className="card mt-6 flex items-center justify-between p-5">

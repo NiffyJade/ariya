@@ -39,14 +39,14 @@ export default async function GiftsAdminPage({ params }: { params: Promise<{ id:
       <WeddingTabs eventId={event.id} eventTitle={event.title} active="gifts" />
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Cash gifts</h1>
+          <h1 className="text-2xl">Cash gifts</h1>
           <p className="text-sm text-muted">Everything guests send you. You see every amount; the public page never does.</p>
         </div>
         {gifts.length > 0 && <a href={`/dashboard/events/${event.id}/wedding/gifts.csv`} className="btn-ghost">Export CSV</a>}
       </div>
 
       {!page?.gifts_enabled && (
-        <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Cash gifts are switched off. Turn them on (and show the page) on the Page tab when you&apos;re ready.</p>
+        <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Cash gifts are switched off. Turn them on (and show the page) on the Page tab when you&apos;re ready.</p>
       )}
 
       <section className="grid grid-cols-2 gap-3" data-testid="gift-stats">

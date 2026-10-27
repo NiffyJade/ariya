@@ -28,12 +28,12 @@ export default async function GateLinksPage({ params }: { params: Promise<{ id: 
   return (
     <div className="mx-auto max-w-2xl">
       <Link href={`/dashboard/events/${event.id}`} className="text-sm text-muted hover:text-ink">← {event.title}</Link>
-      <h1 className="mt-2 text-2xl font-bold">Gate links</h1>
+      <h1 className="mt-2 text-2xl">Gate links</h1>
       <p className="mb-4 text-sm text-muted">
         Give each gate or volunteer team their own link. Anyone who opens it can scan tickets for <strong>this event only</strong>, with no account needed.
         Links stop working by themselves a day after the event.
       </p>
-      <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="note">
+      <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="note">
         <p className="font-semibold">Only share these links with people you trust</p>
         <ul className="mt-1 list-disc space-y-1 pl-5">
           <li>So scanning still works when the venue&apos;s network drops, the link&apos;s page saves the <strong>guest list</strong> (names, ticket types and any answers they gave) on that phone. Phone numbers are shortened to the last 4 digits.</li>

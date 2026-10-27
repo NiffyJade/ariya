@@ -20,7 +20,7 @@ export function AsoEbiForm({ eventId, options, feeMode }: { eventId: string; opt
     if (state?.ok) window.location.assign(state.url);
   }, [state]);
 
-  if (!available.length) return <p className="rounded-lg bg-red-50 p-4 text-center font-semibold text-danger">All aso-ebi options are sold out.</p>;
+  if (!available.length) return <p className="rounded-xl bg-red-50 p-4 text-center font-semibold text-danger">All aso-ebi options are sold out.</p>;
   const errorFor = (field: string) => (state && !state.ok && state.field === field ? state.error : null);
   const maxQty = Math.min(20, option?.left ?? 20);
 
@@ -40,7 +40,7 @@ export function AsoEbiForm({ eventId, options, feeMode }: { eventId: string; opt
           return (
             <label
               key={o.id}
-              className={`flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3 ${selected === o.id ? "border-brand bg-brand-soft" : "border-line bg-white"} ${out ? "cursor-not-allowed opacity-50" : ""}`}
+              className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-3 ${selected === o.id ? "border-brand bg-brand-soft" : "border-line bg-white"} ${out ? "cursor-not-allowed opacity-50" : ""}`}
             >
               <span className="flex items-start gap-2">
                 <input className="mt-1" type="radio" name="optionId" value={o.id} checked={selected === o.id} disabled={out} onChange={() => { setSelected(o.id); setQuantity((q) => Math.min(q, o.left ?? 20)); }} />
@@ -83,7 +83,7 @@ export function AsoEbiForm({ eventId, options, feeMode }: { eventId: string; opt
         {errorFor("note") && <p className="mt-1 text-sm text-danger">{errorFor("note")}</p>}
       </div>
 
-      <div className="rounded-lg bg-canvas p-3 text-sm" data-testid="aso-summary">
+      <div className="rounded-xl bg-canvas p-3 text-sm" data-testid="aso-summary">
         <div className="flex justify-between"><span>{option?.name ?? "Aso-ebi"} × {quantity}</span><span>{formatNaira(base)}</span></div>
         {feeMode === "pass" && <div className="flex justify-between text-muted"><span>Service fee</span><span>{formatNaira(fee)}</span></div>}
         <div className="mt-1 flex justify-between border-t border-line pt-1 font-semibold"><span>Total</span><span>{formatNaira(total)}</span></div>

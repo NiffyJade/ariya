@@ -8,7 +8,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
   const [state, action, pending] = useActionState<AuthState, FormData>(mode === "login" ? login : signup, {});
 
   if (state.message) {
-    return <p className="rounded-lg bg-brand-soft p-4 text-sm font-medium text-brand-dark">{state.message}</p>;
+    return <p className="rounded-xl bg-brand-soft p-4 text-sm font-medium text-brand-dark">{state.message}</p>;
   }
 
   return (

@@ -39,7 +39,7 @@ export default async function TasksPage({ params, searchParams }: { params: Prom
       <PlanTabs eventId={event.id} eventTitle={event.title} active="tasks" canManage={canManage} />
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Tasks</h1>
+          <h1 className="text-2xl">Tasks</h1>
           <p className="text-sm text-muted">
             {tasks.length ? `${done.length} of ${tasks.length} done` : "Nothing planned yet"}
             {overdue > 0 && <span className="ml-2 font-semibold text-danger">{overdue} overdue</span>}
@@ -52,7 +52,7 @@ export default async function TasksPage({ params, searchParams }: { params: Prom
         )}
       </div>
 
-      {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
+      {error && <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
 
       {canManage && (
         <section className="card mb-6 p-5">

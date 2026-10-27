@@ -39,7 +39,7 @@ export default async function PayoutsPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="text-2xl font-bold">Payouts</h1>
+      <h1 className="text-2xl">Payouts</h1>
       <p className="text-sm text-muted">Ticket earnings after booking fees. Money clears 24 hours after each payment.</p>
 
       <section className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">

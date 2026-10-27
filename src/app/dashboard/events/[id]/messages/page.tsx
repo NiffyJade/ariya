@@ -35,10 +35,10 @@ export default async function MessagesPage({ params }: { params: Promise<{ id: s
   return (
     <div className="mx-auto max-w-3xl">
       <Link href={`/dashboard/events/${event.id}`} className="text-sm text-muted hover:text-ink">← {event.title}</Link>
-      <h1 className="mb-6 mt-2 text-2xl font-bold">Messages</h1>
+      <h1 className="mb-6 mt-2 text-2xl">Messages</h1>
 
       {health.scheduler.stale && (
-        <p className="mb-6 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">
+        <p className="mb-6 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="status">
           Automatic reminders are running late{health.scheduler.lastTickAgeSeconds !== null ? ` (the scheduler last ran ${Math.round(health.scheduler.lastTickAgeSeconds / 60)} minutes ago)` : ""}. Nothing is lost: messages wait in a queue and go out as soon as it resumes.
         </p>
       )}
@@ -50,7 +50,7 @@ export default async function MessagesPage({ params }: { params: Promise<{ id: s
           {REMINDERS.map((r) => {
             const run = runs?.find((x) => x.kind === r.kind);
             return (
-              <li key={r.kind} className="rounded-lg bg-canvas p-3 text-sm">
+              <li key={r.kind} className="rounded-xl bg-canvas p-3 text-sm">
                 <p className="font-medium">{r.label}</p>
                 <p className="text-muted">{run ? `Sent to ${run.recipients} · ${formatEventDate(run.ran_at, { year: undefined })}` : "Scheduled"}</p>
               </li>

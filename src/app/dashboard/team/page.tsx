@@ -45,10 +45,10 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="text-2xl font-bold">Team</h1>
+      <h1 className="text-2xl">Team</h1>
       <p className="mb-6 text-sm text-muted">Invite people to help run <strong>{org.name}</strong>. Each invite is a link that works once and expires in 7 days.</p>
 
-      {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
+      {error && <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
 
       <section className="card p-5">
         <h2 className="mb-3 font-semibold">Invite someone</h2>

@@ -118,7 +118,7 @@ export function EventForm() {
         </button>
 
         {hasPaid && (
-          <fieldset className="rounded-lg bg-canvas p-4">
+          <fieldset className="rounded-xl bg-canvas p-4">
             <legend className="sr-only">Who pays the platform fee?</legend>
             <p className="mb-2 text-sm font-medium">Who pays the {PLATFORM_FEE_PERCENT}% booking fee?</p>
             <label className="flex items-center gap-2 text-sm">

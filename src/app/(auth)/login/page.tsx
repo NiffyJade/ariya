@@ -7,10 +7,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { next, verified, error } = await searchParams;
   return (
     <>
-      <h1 className="mb-1 text-xl font-bold">Welcome back</h1>
-      <p className="mb-6 text-sm text-muted">Log in to manage your events.</p>
-      {verified && <p className="mb-4 rounded-lg bg-brand-soft p-3 text-sm text-brand-dark">Email verified. You can log in now.</p>}
-      {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-danger">That link has expired. Log in, or sign up again for a fresh link.</p>}
+      <h1 className="mb-2 text-4xl">Welcome back</h1>
+      <p className="mb-8 text-[15px] text-muted">Log in to manage your events.</p>
+      {verified && <p className="mb-4 rounded-xl bg-brand-soft p-3 text-sm text-brand-dark">Email verified. You can log in now.</p>}
+      {error && <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-danger">That link has expired. Log in, or sign up again for a fresh link.</p>}
       <AuthForm mode="login" next={next} />
     </>
   );

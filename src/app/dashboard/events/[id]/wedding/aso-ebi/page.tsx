@@ -50,15 +50,15 @@ export default async function AsoEbiAdminPage({ params, searchParams }: { params
       <WeddingTabs eventId={event.id} eventTitle={event.title} active="aso-ebi" />
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Aso-ebi</h1>
+          <h1 className="text-2xl">Aso-ebi</h1>
           <p className="text-sm text-muted">Sell outfit material to guests and track who has paid and collected.</p>
         </div>
         {paid.length > 0 && <a href={`/dashboard/events/${event.id}/wedding/aso-ebi.csv`} className="btn-ghost">Export CSV</a>}
       </div>
 
-      {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
+      {error && <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
       {!page?.aso_ebi_enabled && (
-        <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Aso-ebi orders are switched off. Turn them on (and show the page) on the Page tab when you&apos;re ready.</p>
+        <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Aso-ebi orders are switched off. Turn them on (and show the page) on the Page tab when you&apos;re ready.</p>
       )}
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="aso-stats">

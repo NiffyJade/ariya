@@ -73,19 +73,19 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
     <main className="mx-auto max-w-sm px-4 py-8">
       <div className="mb-6 text-center print:hidden"><Logo /></div>
       {welcome && paid && (
-        <p className="mb-4 rounded-lg bg-brand-soft p-3 text-center text-sm font-medium text-brand-dark print:hidden">
+        <p className="mb-4 rounded-xl bg-brand-soft p-3 text-center text-sm font-medium text-brand-dark print:hidden">
           {r.kind === "gift" ? `Thank you, ${r.name.split(" ")[0]}! Your gift is on its way to ${r.couple}.` : "Thank you! Your order is confirmed."}
         </p>
       )}
-      <article className="card overflow-hidden">
-        <div className="bg-ink p-5 text-white">
-          <p className="text-xs font-semibold uppercase tracking-widest text-white/70">{r.kind === "gift" ? "Gift receipt" : "Aso-ebi receipt"}</p>
-          <h1 className="mt-1 text-xl font-bold leading-snug">{r.couple}</h1>
-          <p className="mt-2 text-sm text-white/80">{formatEventDate(r.event.starts_at)}</p>
+      <article className="reveal overflow-hidden rounded-3xl border border-line bg-paper shadow-lift">
+        <div className="surface-night p-6">
+          <p className="eyebrow !text-champagne">{r.kind === "gift" ? "Gift receipt" : "Aso-ebi receipt"}</p>
+          <h1 className="mt-2 text-3xl leading-tight text-paper">{r.couple}</h1>
+          <p className="mt-3 text-sm text-paper/75">{formatEventDate(r.event.starts_at)}</p>
         </div>
         <div className="p-5">
           {!paid && (
-            <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">
+            <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="status">
               {r.status === "pending" ? "We haven't received this payment yet. If you've just paid, refresh in a minute." : "This order was cancelled."}
             </p>
           )}

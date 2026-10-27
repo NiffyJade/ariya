@@ -105,7 +105,7 @@ try {
     org.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Create event")).click()),
   ]);
   eventId = org.url().match(/events\/([0-9a-f-]{36})/)[1];
-  await org.waitForFunction(() => document.body.innerText.includes("Registration link"), { timeout: 30000 });
+  await org.waitForFunction(() => /registration link/i.test(document.body.innerText), { timeout: 30000 });
   const slug = await org.$eval("input[readonly]", (el) => el.value.split("/e/")[1]);
   step("event created and published; share link shown", !!slug && (await text(org)).includes("Event created"), slug);
   await org.screenshot({ path: shots + "3-event-organizer.png" });
@@ -545,6 +545,9 @@ try {
   weddingPaths.push(livePhoto?.path);
   step("a 3000x2000 photo uploads through the deployed app and is stored as a JPEG", /.jpg$/.test(livePhoto?.path ?? ""), JSON.stringify(livePhoto));
   await guest.goto(`${APP}/w/${slug}`, { waitUntil: "networkidle2" });
+  // Gallery photos load lazily, so bring them into view first
+  await guest.evaluate(() => document.querySelectorAll("img").forEach((i) => i.scrollIntoView()));
+  await sleep(2500);
   const liveImgs = await guest.evaluate(() => [...document.images].map((i) => i.complete && i.naturalWidth > 0));
   step("the public couple's page shows the names, story and photo", /Ife & Kunle/.test(await text(guest)) && /very long story/.test(await text(guest)) && liveImgs.length >= 1 && liveImgs.every(Boolean), JSON.stringify(liveImgs));
 

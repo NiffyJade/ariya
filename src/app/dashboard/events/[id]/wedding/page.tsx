@@ -36,13 +36,13 @@ export default async function WeddingAdminPage({ params, searchParams }: { param
   return (
     <div className="mx-auto max-w-3xl">
       <WeddingTabs eventId={event.id} eventTitle={event.title} active="page" />
-      <h1 className="text-2xl font-bold">Couple&apos;s page</h1>
+      <h1 className="text-2xl">Couple&apos;s page</h1>
       <p className="mb-6 text-sm text-muted">A page for your guests: the story, the programme, photos, aso-ebi and cash gifts. Share one link on WhatsApp.</p>
 
-      {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
-      {saved && <p className="mb-4 rounded-lg bg-brand-soft p-3 text-sm text-brand-dark" role="status">Saved.</p>}
+      {error && <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
+      {saved && <p className="mb-4 rounded-xl bg-brand-soft p-3 text-sm text-brand-dark" role="status">Saved.</p>}
       {page?.published && event.status !== "published" && (
-        <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">The page is switched on, but the event itself is still a draft, so guests can&apos;t see it. Publish the event first.</p>
+        <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">The page is switched on, but the event itself is still a draft, so guests can&apos;t see it. Publish the event first.</p>
       )}
       {live && (
         <section className="card mb-6 p-4">
@@ -123,7 +123,7 @@ export default async function WeddingAdminPage({ params, searchParams }: { param
             {photos.map((p) => (
               <li key={p.id} className="space-y-1">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoUrl(p.path)} alt={p.caption || "Wedding photo"} className="aspect-square w-full rounded-lg object-cover" loading="lazy" />
+                <img src={photoUrl(p.path)} alt={p.caption || "Wedding photo"} className="aspect-square w-full rounded-xl object-cover" loading="lazy" />
                 <div className="flex items-center justify-between text-xs">
                   {page?.cover_path === p.path ? (
                     <span className="font-semibold text-brand">Cover</span>

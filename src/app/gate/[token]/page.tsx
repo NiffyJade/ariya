@@ -22,7 +22,7 @@ export default async function GatePage({ params }: { params: Promise<{ token: st
       {link ? (
         <>
           <p className="text-sm text-muted">{link.label}</p>
-          <h1 className="mb-4 text-2xl font-bold">{link.event_title}</h1>
+          <h1 className="mb-4 text-2xl">{link.event_title}</h1>
           <Scanner
             deps={{
               scope: `gate:${token}`,
@@ -34,7 +34,7 @@ export default async function GatePage({ params }: { params: Promise<{ token: st
         </>
       ) : (
         <div className="card p-6 text-center">
-          <h1 className="text-lg font-bold">This gate link isn&apos;t active</h1>
+          <h1 className="text-lg">This gate link isn&apos;t active</h1>
           <p className="mt-2 text-sm text-muted">It was turned off, it expired, or the event was cancelled. Ask the organizer for a new link.</p>
         </div>
       )}

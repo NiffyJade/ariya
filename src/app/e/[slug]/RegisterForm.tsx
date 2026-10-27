@@ -34,7 +34,7 @@ export function RegisterForm({
   }, [state, router]);
 
   if (!firstAvailable) {
-    return <p className="rounded-lg bg-red-50 p-4 text-center font-semibold text-danger">Sold out</p>;
+    return <p className="rounded-xl bg-red-50 p-4 text-center font-semibold text-danger">Sold out</p>;
   }
 
   const errorFor = (field: string) => (state && !state.ok && state.field === field ? state.error : null);
@@ -54,7 +54,7 @@ export function RegisterForm({
           {ticketTypes.map((t) => (
             <label
               key={t.id}
-              className={`flex cursor-pointer items-center justify-between rounded-lg border p-3 ${selected === t.id ? "border-brand bg-brand-soft" : "border-line bg-white"} ${t.soldOut ? "cursor-not-allowed opacity-50" : ""}`}
+              className={`flex cursor-pointer items-center justify-between rounded-xl border p-3 ${selected === t.id ? "border-brand bg-brand-soft" : "border-line bg-white"} ${t.soldOut ? "cursor-not-allowed opacity-50" : ""}`}
             >
               <span className="flex items-center gap-2">
                 <input type="radio" name="ticketTypeId" value={t.id} checked={selected === t.id} disabled={t.soldOut} onChange={() => setSelected(t.id)} />
@@ -112,7 +112,7 @@ export function RegisterForm({
       ))}
 
       {paid && ticket && (
-        <div className="rounded-lg bg-canvas p-3 text-sm">
+        <div className="rounded-xl bg-canvas p-3 text-sm">
           <div className="flex justify-between"><span>{ticket.name}</span><span>{formatNaira(ticket.priceKobo)}</span></div>
           {feeMode === "pass" && (
             <div className="flex justify-between text-muted"><span>Booking fee</span><span>{formatNaira(ticket.feeKobo)}</span></div>

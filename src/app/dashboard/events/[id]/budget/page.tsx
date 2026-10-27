@@ -48,10 +48,10 @@ export default async function BudgetPage({ params, searchParams }: { params: Pro
   return (
     <div className="mx-auto max-w-3xl">
       <PlanTabs eventId={event.id} eventTitle={event.title} active="budget" canManage />
-      <h1 className="text-2xl font-bold">Budget</h1>
+      <h1 className="text-2xl">Budget</h1>
       <p className="mb-6 text-sm text-muted">Track what each vendor costs, what you&apos;ve paid, and what&apos;s still owed. Only owners and admins can see this page.</p>
 
-      {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
+      {error && <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="summary">
         <Stat label="Budget" value={cap === null ? "Not set" : formatNaira(cap)} />
@@ -60,10 +60,10 @@ export default async function BudgetPage({ params, searchParams }: { params: Pro
         <Stat label="Still to pay" value={formatNaira(stillToPay)} strong />
       </section>
       {overBy > 0 && (
-        <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm font-medium text-danger" role="status">You&apos;re {formatNaira(overBy)} over your budget.</p>
+        <p className="mt-3 rounded-xl bg-red-50 p-3 text-sm font-medium text-danger" role="status">You&apos;re {formatNaira(overBy)} over your budget.</p>
       )}
       {income > 0 && (
-        <p className="mt-3 rounded-lg bg-brand-soft p-3 text-sm text-brand-dark">
+        <p className="mt-3 rounded-xl bg-brand-soft p-3 text-sm text-brand-dark">
           Ticket income so far: <strong>{formatNaira(income)}</strong> after booking fees. After your committed costs that leaves{" "}
           <strong className={income - committed < 0 ? "text-danger" : ""}>{formatNaira(income - committed)}</strong>.
         </p>
@@ -147,7 +147,7 @@ function CostCard({ item: i, eventId, committed, paid }: { item: Item; eventId: 
       </p>
 
       {!!payments.length && (
-        <ul className="mt-3 divide-y divide-line rounded-lg bg-canvas px-3">
+        <ul className="mt-3 divide-y divide-line rounded-xl bg-canvas px-3">
           {payments.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-3 py-2">
               <span>

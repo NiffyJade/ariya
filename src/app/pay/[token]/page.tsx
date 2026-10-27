@@ -24,14 +24,14 @@ export default async function ResumePaymentPage({ params }: { params: Promise<{ 
       </div>
       <div className="card p-6">
         <p className="text-sm text-muted">Hi {checkout.guestName.split(" ")[0]}, your spot is waiting</p>
-        <h1 className="mt-1 text-xl font-bold">{checkout.event.title}</h1>
+        <h1 className="mt-1 text-xl">{checkout.event.title}</h1>
         <p className="text-sm text-muted">{formatEventDate(checkout.event.starts_at)}</p>
-        <div className="mt-4 flex justify-between rounded-lg bg-canvas p-3 text-sm font-medium">
+        <div className="mt-4 flex justify-between rounded-xl bg-canvas p-3 text-sm font-medium">
           <span>{checkout.ticketName}</span>
           <span>{formatNaira(checkout.amountKobo)}</span>
         </div>
         {closed ? (
-          <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Registration for this event is closed.</p>
+          <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Registration for this event is closed.</p>
         ) : (
           <div className="mt-4">
             <ResumeButton token={token} amount={formatNaira(checkout.amountKobo)} />

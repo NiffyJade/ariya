@@ -27,7 +27,7 @@ export default async function InvitePage({ params, searchParams }: { params: Pro
       <div className="card p-6">
         {!info || info.status !== "valid" ? (
           <>
-            <h1 className="text-lg font-bold">This invite isn&apos;t active</h1>
+            <h1 className="text-lg">This invite isn&apos;t active</h1>
             <p className="mt-2 text-sm text-muted">
               {info?.status === "used" ? "It has already been used." : info?.status === "expired" ? "It has expired." : info?.status === "revoked" ? "It was turned off." : "The link isn't valid."} Ask whoever invited you for a new one.
             </p>
@@ -35,11 +35,11 @@ export default async function InvitePage({ params, searchParams }: { params: Pro
         ) : (
           <>
             <p className="text-sm text-muted">You&apos;re invited to join</p>
-            <h1 className="text-xl font-bold">{info.org_name}</h1>
+            <h1 className="text-xl">{info.org_name}</h1>
             <p className="mt-2 text-sm">
               as <strong className="capitalize">{info.role}</strong>: you&apos;ll be able to {ROLE_TEXT[info.role]}.
             </p>
-            {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
+            {error && <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
             {user ? (
               <form action={acceptInvite.bind(null, token)} className="mt-5 space-y-2">
                 <button className="btn-primary w-full py-3 text-base">Join {info.org_name}</button>

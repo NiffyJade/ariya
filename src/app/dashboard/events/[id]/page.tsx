@@ -59,21 +59,21 @@ export default async function EventPage({
     <>
       <Link href="/dashboard" className="text-sm text-muted hover:text-ink">← Your events</Link>
       {created && (
-        <p className="mt-3 rounded-lg bg-brand-soft p-3 text-sm font-medium text-brand-dark">
+        <p className="mt-3 rounded-xl bg-brand-soft p-3 text-sm font-medium text-brand-dark">
           Event created. {event.status === "published" ? "Share the link below to start taking RSVPs." : "Publish it when you're ready."}
         </p>
       )}
 
       <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">{event.title}</h1>
+          <h1 className="text-3xl sm:text-4xl">{event.title}</h1>
           <p className="text-sm text-muted">
             {formatEventDate(event.starts_at)}
             {event.venue_name && ` · ${event.venue_name}`}
             {event.city && `, ${event.city}`}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 text-sm [&_.btn-ghost]:!px-4 [&_.btn-ghost]:!py-2.5 [&_.btn-ghost]:!text-sm [&_.btn-primary]:!px-4 [&_.btn-primary]:!py-2.5 [&_.btn-primary]:!text-sm">
           <Link href={`/dashboard/events/${event.id}/checkin`} className="btn-primary">Check-in</Link>
           <Link href={`/dashboard/events/${event.id}/messages`} className="btn-ghost">Messages</Link>
           {canManage && <Link href={`/dashboard/events/${event.id}/gate`} className="btn-ghost">Gate links</Link>}
@@ -91,11 +91,11 @@ export default async function EventPage({
 
       {event.status === "published" ? (
         <section className="card mt-6 p-4">
-          <p className="mb-2 text-sm font-medium">Registration link</p>
+          <p className="eyebrow mb-3">Registration link</p>
           <ShareBox url={publicUrl} title={event.title} />
         </section>
       ) : (
-        <p className="mt-6 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+        <p className="mt-6 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
           This event is <strong>{event.status}</strong>. Guests can&apos;t register until it&apos;s published.
         </p>
       )}
@@ -172,8 +172,8 @@ export default async function EventPage({
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="card p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-bold">{value}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{label}</p>
+      <p className="display mt-1 text-3xl">{value}</p>
       {hint && <p className="text-xs text-muted">{hint}</p>}
     </div>
   );

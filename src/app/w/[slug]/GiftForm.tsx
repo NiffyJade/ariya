@@ -77,7 +77,7 @@ export function GiftForm({ eventId, feeMode, couple }: { eventId: string; feeMod
         </label>
       </div>
 
-      <div className="rounded-lg bg-canvas p-3 text-sm" data-testid="gift-summary">
+      <div className="rounded-xl bg-canvas p-3 text-sm" data-testid="gift-summary">
         <div className="flex justify-between"><span>Gift</span><span>{valid ? formatNaira(kobo) : "—"}</span></div>
         {feeMode === "pass" && <div className="flex justify-between text-muted"><span>Service fee</span><span>{valid ? formatNaira(fee) : "—"}</span></div>}
         <div className="mt-1 flex justify-between border-t border-line pt-1 font-semibold"><span>Total</span><span>{valid ? formatNaira(total) : "—"}</span></div>

@@ -111,7 +111,7 @@ export function Scanner({ deps }: { deps: OfflineDeps }) {
         </div>
       )}
       {supported === false && (
-        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
           This browser can&apos;t scan QR codes. Use Chrome on Android, or type the code printed under the guest&apos;s QR.
         </p>
       )}
@@ -140,18 +140,18 @@ function StatusBar({ snapshot: s, onDismiss }: { snapshot: OfflineSnapshot; onDi
   return (
     <div className="space-y-2" aria-live="polite">
       {s.revoked ? (
-        <p className="rounded-lg bg-red-50 p-3 text-sm text-danger" role="status" data-testid="status">
+        <p className="rounded-xl bg-red-50 p-3 text-sm text-danger" role="status" data-testid="status">
           This link was turned off, so the guest list was removed from this device. Ask the organizer for a new link.
           {s.queued > 0 && ` ${plural(s.queued, "check-in")} made earlier could not be sent.`}
         </p>
       ) : s.reachable ? (
-        <p className="rounded-lg bg-brand-soft p-3 text-sm text-brand-dark" role="status" data-testid="status">
+        <p className="rounded-xl bg-brand-soft p-3 text-sm text-brand-dark" role="status" data-testid="status">
           <strong>Online.</strong>{" "}
           {s.rosterSize > 0 ? `Guest list on this device: ${plural(s.rosterSize, "guest")}${s.rosterAt ? ` (updated ${clock(s.rosterAt)})` : ""}.` : "Downloading the guest list…"}
           {s.queued > 0 ? ` Sending ${plural(s.queued, "check-in")}…` : s.rosterSize > 0 ? " Everything is synced." : ""}
         </p>
       ) : (
-        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status" data-testid="status">
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="status" data-testid="status">
           <strong>Offline.</strong>{" "}
           {s.rosterSize > 0
             ? `Checking guests in from the list on this device (${plural(s.rosterSize, "guest")}${s.rosterAt ? `, updated ${clock(s.rosterAt)}` : ""}).`
@@ -160,10 +160,10 @@ function StatusBar({ snapshot: s, onDismiss }: { snapshot: OfflineSnapshot; onDi
         </p>
       )}
       {!s.storageOk && (
-        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">This browser couldn&apos;t save the guest list. Keep this page open, and don&apos;t switch to private browsing.</p>
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">This browser couldn&apos;t save the guest list. Keep this page open, and don&apos;t switch to private browsing.</p>
       )}
       {(s.conflicts.length > 0 || s.unknown.length > 0) && (
-        <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-testid="notices">
+        <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900" data-testid="notices">
           {s.conflicts.length > 0 && (
             <p>
               <strong>{plural(s.conflicts.length, "guest")}</strong> had already been checked in at another gate: {s.conflicts.map((c) => c.name).join(", ")}.

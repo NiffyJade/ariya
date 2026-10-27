@@ -120,13 +120,13 @@ export function Composer({ eventId, ticketTypes, questions }: { eventId: string;
 
       {preview && !preview.ok && <p className="text-sm text-danger" role="alert">{preview.error}</p>}
       {preview?.ok && (
-        <div className="rounded-lg bg-canvas p-3 text-sm">
+        <div className="rounded-xl bg-canvas p-3 text-sm">
           <strong>{preview.recipients}</strong> guest{preview.recipients === 1 ? "" : "s"} · costs <strong>{preview.cost.toLocaleString("en-NG")}</strong> credits · you have{" "}
           {preview.balance.toLocaleString("en-NG")}
           {preview.cost > preview.balance && <span className="ml-1 font-semibold text-danger">— top up first</span>}
         </div>
       )}
-      {result && <p className="rounded-lg bg-brand-soft p-3 text-sm font-medium text-brand-dark">{result}</p>}
+      {result && <p className="rounded-xl bg-brand-soft p-3 text-sm font-medium text-brand-dark">{result}</p>}
 
       <div className="flex gap-2">
         <button

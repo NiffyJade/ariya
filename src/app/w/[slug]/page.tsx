@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { Flourish } from "@/components/icons";
 import { Logo } from "@/components/Logo";
+import { TIMEZONE } from "@/lib/config";
 import { formatEventDate } from "@/lib/format";
 import { loadPublicWedding, photoUrl } from "@/lib/wedding";
 import { AsoEbiForm } from "./AsoEbiForm";
+import { Countdown } from "./Countdown";
 import { GiftForm } from "./GiftForm";
 
 const getWedding = cache(loadPublicWedding);
@@ -22,6 +25,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
+const fmt = (iso: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-NG", { timeZone: TIMEZONE, ...opts }).format(new Date(iso));
+
 export default async function WeddingPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ payment?: string }> }) {
   const [{ slug }, { payment }] = await Promise.all([params, searchParams]);
   const w = await getWedding(slug);
@@ -32,51 +37,80 @@ export default async function WeddingPage({ params, searchParams }: { params: Pr
   const place = [event.venue_name, event.city].filter(Boolean).join(", ");
   const showAso = page.aso_ebi_enabled && w.options.length > 0 && !ended;
   const showGifts = page.gifts_enabled && !ended;
+  // A large lead photo only when it tiles cleanly into the 3-column grid (3, 6, 9... photos)
+  const featured = w.photos.length >= 3 && w.photos.length % 3 === 0;
 
   return (
-    <div className="min-h-dvh pb-16">
-      <header className="mx-auto flex max-w-2xl items-center px-4 py-4">
-        <Logo />
-      </header>
-      <main className="mx-auto max-w-2xl space-y-10 px-4">
-        <section className="text-center">
-          {page.cover_path && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={photoUrl(page.cover_path)} alt={names} className="mb-6 aspect-[4/3] w-full rounded-2xl object-cover" data-testid="cover" />
-          )}
-          <p className="text-sm font-medium uppercase tracking-widest text-brand">We&apos;re getting married</p>
-          <h1 className="mt-2 text-4xl font-extrabold tracking-tight" data-testid="couple-names">{names}</h1>
-          {page.tagline && <p className="mt-2 text-lg text-muted">{page.tagline}</p>}
-          <p className="mt-4 font-medium">{formatEventDate(event.starts_at)}</p>
-          {place && <p className="text-muted">{place}</p>}
-          {event.venue_address && <p className="text-sm text-muted">{event.venue_address}</p>}
-          {!ended && (
-            <Link href={`/e/${event.slug}`} className="btn-primary mt-5 inline-flex px-6 py-3 text-base">RSVP</Link>
-          )}
-        </section>
+    <div className="min-h-dvh overflow-x-clip pb-10">
+      {/* ---------- Cover ---------- */}
+      <section className="surface-night relative isolate flex min-h-[92dvh] flex-col overflow-hidden text-paper">
+        {page.cover_path ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={photoUrl(page.cover_path)} alt={names} className="absolute inset-0 -z-10 size-full object-cover" data-testid="cover" />
+        ) : (
+          <>
+            <div aria-hidden="true" className="absolute -right-40 -top-40 -z-10 size-[560px] rounded-full border border-champagne/15" />
+            <div aria-hidden="true" className="absolute -right-16 -top-16 -z-10 size-[340px] rounded-full border border-champagne/15" />
+            <div aria-hidden="true" className="absolute -bottom-52 -left-32 -z-10 size-[520px] rounded-full border border-champagne/10" />
+          </>
+        )}
+        {page.cover_path && <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-night/70 via-night/35 to-night/90" />}
 
+        <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-5 sm:px-8">
+          <Logo tone="light" />
+          {!ended && (
+            <Link href={`/e/${event.slug}`} className="rounded-full border border-paper/30 px-4 py-1.5 text-sm font-semibold backdrop-blur transition hover:bg-paper/10">RSVP</Link>
+          )}
+        </header>
+
+        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-5 pb-16 pt-6 text-center">
+          <p className="reveal eyebrow !text-champagne">We&apos;re getting married</p>
+          <h1 className="reveal mt-5 text-[3.2rem] leading-[0.98] text-paper sm:text-8xl" style={{ "--d": 1 } as React.CSSProperties} data-testid="couple-names">{names}</h1>
+          {page.tagline && <p className="display-italic reveal mt-5 text-xl text-champagne sm:text-2xl" style={{ "--d": 2 } as React.CSSProperties}>{page.tagline}</p>}
+          <Flourish className="reveal mt-8 w-44 text-champagne" />
+          <p className="reveal mt-6 text-lg font-medium tracking-wide" style={{ "--d": 3 } as React.CSSProperties}>{formatEventDate(event.starts_at)}</p>
+          {place && <p className="reveal mt-1 text-paper/75" style={{ "--d": 3 } as React.CSSProperties}>{place}</p>}
+          {!ended && (
+            <div className="reveal mt-10" style={{ "--d": 4 } as React.CSSProperties}>
+              <Countdown to={event.starts_at} />
+            </div>
+          )}
+          {!ended && (
+            <div className="reveal mt-10 flex flex-wrap justify-center gap-3" style={{ "--d": 5 } as React.CSSProperties}>
+              <Link href={`/e/${event.slug}`} className="btn-gold !px-8 !py-3.5 text-base">RSVP</Link>
+              {showAso && <a href="#aso-ebi" className="btn border border-paper/30 !px-6 !py-3.5 text-base text-paper backdrop-blur hover:bg-paper/10">Order aso-ebi</a>}
+              {showGifts && <a href="#gift" className="btn border border-paper/30 !px-6 !py-3.5 text-base text-paper backdrop-blur hover:bg-paper/10">Send a gift</a>}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <main className="mx-auto max-w-3xl space-y-24 px-5 pt-20 sm:px-8">
         {payment === "cancelled" && <Notice tone="warn">Payment cancelled. You can try again below.</Notice>}
         {payment === "failed" && <Notice tone="warn">Your payment didn&apos;t go through. Please try again.</Notice>}
         {payment === "pending" && <Notice tone="info">We&apos;re confirming your payment. Your receipt will be emailed shortly. Please don&apos;t pay again.</Notice>}
 
         {page.story && (
-          <section>
-            <h2 className="text-xl font-bold">Our story</h2>
-            <div className="mt-3 whitespace-pre-line leading-relaxed text-ink/90">{page.story}</div>
+          <section className="scroll-reveal text-center">
+            <p className="eyebrow">Our story</p>
+            <Flourish className="mx-auto mt-4 w-32 text-gold" />
+            <div className="mt-8 whitespace-pre-line text-left text-[18px] leading-[1.85] text-ink/85 first-letter:float-left first-letter:mr-3 first-letter:font-[family-name:var(--font-display)] first-letter:text-7xl first-letter:leading-[0.85] first-letter:text-brand">{page.story}</div>
           </section>
         )}
 
         {w.schedule.length > 0 && (
-          <section>
-            <h2 className="text-xl font-bold">The day</h2>
-            <ol className="mt-3 divide-y divide-line rounded-xl border border-line bg-white">
+          <section className="scroll-reveal">
+            <div className="text-center">
+              <p className="eyebrow">The day</p>
+              <h2 className="display mt-3 text-4xl">Order of events</h2>
+            </div>
+            <ol className="relative mx-auto mt-12 max-w-xl border-l border-champagne pl-8">
               {w.schedule.map((s) => (
-                <li key={s.id} className="flex gap-4 p-3">
-                  <span className="w-24 shrink-0 text-sm font-semibold text-brand">{formatEventDate(s.starts_at, { weekday: undefined, day: undefined, month: undefined, year: undefined })}</span>
-                  <span>
-                    <span className="block font-medium">{s.title}</span>
-                    {s.place && <span className="block text-sm text-muted">{s.place}</span>}
-                  </span>
+                <li key={s.id} className="relative pb-10 last:pb-0">
+                  <span className="absolute -left-[39px] top-1.5 size-3 rounded-full border-2 border-gold bg-canvas" />
+                  <p className="display-italic text-2xl text-gold">{fmt(s.starts_at, { hour: "numeric", minute: "2-digit", hour12: true })}</p>
+                  <p className="mt-1 text-lg font-semibold">{s.title}</p>
+                  {s.place && <p className="text-muted">{s.place}</p>}
                 </li>
               ))}
             </ol>
@@ -84,28 +118,32 @@ export default async function WeddingPage({ params, searchParams }: { params: Pr
         )}
 
         {page.dress_code && (
-          <section>
-            <h2 className="text-xl font-bold">Dress code</h2>
-            <p className="mt-2 whitespace-pre-line">{page.dress_code}</p>
+          <section className="scroll-reveal rounded-3xl border border-line bg-ivory/70 px-6 py-12 text-center">
+            <p className="eyebrow">Dress code</p>
+            <p className="display-italic mx-auto mt-4 max-w-xl whitespace-pre-line text-3xl leading-snug text-ink">{page.dress_code}</p>
           </section>
         )}
 
         {w.photos.length > 0 && (
-          <section>
-            <h2 className="text-xl font-bold">Gallery</h2>
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {w.photos.map((p) => (
+          <section className="scroll-reveal">
+            <div className="text-center">
+              <p className="eyebrow">Gallery</p>
+              <h2 className="display mt-3 text-4xl">Moments</h2>
+            </div>
+            <div className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {w.photos.map((p, i) => (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img key={p.id} src={photoUrl(p.path)} alt={p.caption || names} loading="lazy" className="aspect-square w-full rounded-lg object-cover" />
+                <img key={p.id} src={photoUrl(p.path)} alt={p.caption || names} loading="lazy" className={`w-full rounded-2xl object-cover shadow-soft ${i === 0 && featured ? "aspect-square sm:col-span-2 sm:row-span-2 sm:aspect-auto sm:h-full" : "aspect-square"}`} />
               ))}
             </div>
           </section>
         )}
 
         {showAso && (
-          <section id="aso-ebi" className="card p-5">
-            <h2 className="text-xl font-bold">Aso-ebi</h2>
-            <p className="mb-4 mt-1 text-sm text-muted">Order your outfit material here and pay securely. The couple will confirm your order and arrange pick-up.</p>
+          <section id="aso-ebi" className="card scroll-mt-8 p-6 sm:p-9">
+            <p className="eyebrow">Aso-ebi</p>
+            <h2 className="display mt-2 text-3xl">Wear the colours with us</h2>
+            <p className="mb-7 mt-2 text-[15px] text-muted">Order your outfit material and pay securely. The couple will confirm your order and arrange pick-up.</p>
             <AsoEbiForm
               eventId={event.id}
               feeMode={event.fee_mode}
@@ -115,12 +153,13 @@ export default async function WeddingPage({ params, searchParams }: { params: Pr
         )}
 
         {showGifts && (
-          <section id="gift" className="card p-5">
-            <h2 className="text-xl font-bold">Send a cash gift</h2>
-            <p className="mb-4 mt-1 text-sm text-muted">Can&apos;t be there, or want to give something extra? Send {names} a gift. Only the couple sees the amount.</p>
+          <section id="gift" className="card scroll-mt-8 p-6 sm:p-9">
+            <p className="eyebrow">Cash gift</p>
+            <h2 className="display mt-2 text-3xl">Send a cash gift</h2>
+            <p className="mb-7 mt-2 text-[15px] text-muted">Can&apos;t be there, or want to give something extra? Send {names} a gift. Only the couple sees the amount.</p>
             <GiftForm eventId={event.id} feeMode={event.fee_mode} couple={names} />
             {page.transfer_details && (
-              <div className="mt-5 rounded-lg bg-canvas p-3 text-sm">
+              <div className="mt-6 rounded-xl border border-gold/30 bg-gold-soft/50 p-4 text-sm">
                 <p className="font-semibold">Prefer a direct bank transfer?</p>
                 <p className="mt-1 whitespace-pre-line">{page.transfer_details}</p>
               </div>
@@ -129,18 +168,28 @@ export default async function WeddingPage({ params, searchParams }: { params: Pr
         )}
 
         {w.guestbook.length > 0 && (
-          <section>
-            <h2 className="text-xl font-bold">Messages from guests</h2>
-            <ul className="mt-3 space-y-3" data-testid="guestbook">
+          <section className="scroll-reveal">
+            <div className="text-center">
+              <p className="eyebrow">Guestbook</p>
+              <h2 className="display mt-3 text-4xl">Messages from guests</h2>
+            </div>
+            <ul className="mt-10 grid gap-4 sm:grid-cols-2" data-testid="guestbook">
               {w.guestbook.map((g, i) => (
-                <li key={i} className="rounded-xl border border-line bg-white p-4">
-                  <p className="whitespace-pre-line">{g.message}</p>
-                  <p className="mt-2 text-sm font-semibold text-brand">{g.name}</p>
+                <li key={i} className="relative rounded-2xl border border-line bg-paper p-6 shadow-soft">
+                  <span aria-hidden="true" className="display absolute right-5 top-1 text-7xl leading-none text-champagne">&rdquo;</span>
+                  <p className="display-italic relative whitespace-pre-line text-xl leading-snug">{g.message}</p>
+                  <p className="mt-4 text-sm font-semibold text-brand">{g.name}</p>
                 </li>
               ))}
             </ul>
           </section>
         )}
+
+        <footer className="pb-6 pt-4 text-center text-sm text-muted">
+          <Flourish className="mx-auto w-28 text-gold" />
+          <p className="mt-4">{names}</p>
+          <p className="mt-6 text-xs">Made with <Link href="/" className="font-semibold text-ink/70 hover:text-ink">ariya</Link></p>
+        </footer>
       </main>
     </div>
   );
@@ -153,5 +202,5 @@ function hasEnded(startsAt: string, endsAt: string | null) {
 }
 
 function Notice({ tone, children }: { tone: "warn" | "info"; children: React.ReactNode }) {
-  return <p className={`rounded-lg p-3 text-sm ${tone === "warn" ? "bg-amber-50 text-amber-900" : "bg-brand-soft text-brand-dark"}`}>{children}</p>;
+  return <p className={`rounded-xl p-4 text-sm ${tone === "warn" ? "bg-amber-50 text-amber-900" : "bg-brand-soft text-brand-dark"}`}>{children}</p>;
 }

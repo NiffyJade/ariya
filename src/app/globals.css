@@ -1,40 +1,223 @@
 @import "tailwindcss";
 
+/*
+  Design language: warm luxury editorial.
+  Ivory paper, deep emerald and champagne gold. A characterful serif (Fraunces) for headlines,
+  a refined grotesque (Instrument Sans) for everything you read and tap. Fonts are bundled
+  (imported in layout.tsx), so there is no third-party request.
+*/
 @theme {
-  --color-brand: #0b7a4b;
-  --color-brand-dark: #075c38;
-  --color-brand-soft: #e7f4ec;
-  --color-ink: #17201b;
-  --color-muted: #5d6b63;
-  --color-line: #dfe6e1;
-  --color-canvas: #f7f8f5;
-  --color-gold: #c98a12;
+  --color-brand: #0a5c40;
+  --color-brand-dark: #063f2c;
+  --color-brand-bright: #12805a;
+  --color-brand-soft: #e5efe9;
+  --color-ink: #0f1a14;
+  --color-muted: #6a6f64;
+  --color-line: #e8e2d4;
+  --color-canvas: #faf7f0;
+  --color-paper: #fffdf8;
+  --color-ivory: #f3eee1;
+  --color-gold: #b3832a;
+  --color-gold-soft: #f5ecd3;
+  --color-champagne: #e6d29f;
+  --color-night: #08140e;
+  --color-night-2: #0e231a;
   --color-danger: #b42318;
-  /* System fonts: no download, so pages stay light on mobile data and work offline-first */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Fraunces Variable", ui-serif, Georgia, "Times New Roman", serif;
+
+  --shadow-soft: 0 1px 2px rgb(15 26 20 / 0.04), 0 10px 30px -12px rgb(15 26 20 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(15 26 20 / 0.05), 0 22px 50px -18px rgb(15 26 20 / 0.28);
+  --shadow-glow: 0 0 0 1px rgb(255 255 255 / 0.06) inset, 0 30px 80px -30px rgb(10 92 64 / 0.6);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-body {
-  background: var(--color-canvas);
-  color: var(--color-ink);
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-feature-settings: "ss01", "cv11";
+    text-rendering: optimizeLegibility;
+  }
+  /* A whisper of paper grain over everything: depth without images */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    pointer-events: none;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    line-height: 1.08;
+  }
+  ::selection {
+    background: var(--color-champagne);
+    color: var(--color-ink);
+  }
+  input[type="radio"],
+  input[type="checkbox"] {
+    accent-color: var(--color-brand);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand-bright);
+    outline-offset: 2px;
+  }
 }
 
-/* Shared controls as utilities so server components can use them */
+/* ---------- Controls ---------- */
 @utility field {
-  @apply block w-full rounded-lg border border-line bg-white px-3 py-2.5 text-[15px] outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20;
+  @apply block w-full rounded-xl border border-line bg-paper px-3.5 py-3 text-[15px] text-ink shadow-[0_1px_0_rgb(255_255_255)_inset] outline-none transition placeholder:text-ink/35 focus:border-brand-bright focus:bg-white focus:ring-4 focus:ring-brand/10;
 }
 @utility label {
-  @apply mb-1.5 block text-sm font-medium text-ink;
+  @apply mb-1.5 block text-[13px] font-semibold tracking-wide text-ink/85;
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-[15px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[15px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-60;
 }
 @utility btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-[15px] font-semibold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-[15px] font-semibold text-white shadow-[0_1px_0_rgb(255_255_255/0.18)_inset,0_8px_20px_-8px_rgb(10_92_64/0.7)] transition duration-200 hover:-translate-y-px hover:bg-brand-dark hover:shadow-[0_1px_0_rgb(255_255_255/0.18)_inset,0_14px_28px_-10px_rgb(10_92_64/0.75)] active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60;
 }
 @utility btn-ghost {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-white px-4 py-2.5 text-[15px] font-semibold text-ink transition hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-paper px-5 py-3 text-[15px] font-semibold text-ink shadow-[0_1px_2px_rgb(15_26_20/0.04)] transition duration-200 hover:-translate-y-px hover:border-ink/25 hover:bg-white active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60;
+}
+@utility btn-gold {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-champagne px-5 py-3 text-[15px] font-semibold text-night shadow-[0_1px_0_rgb(255_255_255/0.5)_inset,0_10px_24px_-10px_rgb(179_131_42/0.8)] transition duration-200 hover:-translate-y-px hover:bg-[#efdcae] active:translate-y-0;
 }
 @utility card {
-  @apply rounded-xl border border-line bg-white;
+  @apply rounded-2xl border border-line bg-paper shadow-soft;
+}
+
+/* ---------- Type helpers ---------- */
+@utility eyebrow {
+  @apply text-[11px] font-semibold uppercase tracking-[0.22em] text-brand;
+}
+@utility display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+}
+@utility display-italic {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+@utility hairline {
+  background: linear-gradient(90deg, transparent, var(--color-champagne), transparent);
+  height: 1px;
+}
+
+/* ---------- Surfaces ---------- */
+@utility surface-night {
+  background:
+    radial-gradient(120% 90% at 85% 0%, rgb(18 128 90 / 0.45), transparent 55%),
+    radial-gradient(90% 70% at 0% 100%, rgb(179 131 42 / 0.22), transparent 60%),
+    var(--color-night);
+  color: var(--color-paper);
+}
+@utility glass {
+  background: rgb(255 253 248 / 0.72);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+}
+
+/* ---------- Motion ---------- */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--r, 0deg));
+  }
+  50% {
+    transform: translateY(-10px) rotate(var(--r, 0deg));
+  }
+}
+@keyframes shimmer {
+  to {
+    background-position: 200% 0;
+  }
+}
+@keyframes scan {
+  0%,
+  100% {
+    top: 6%;
+  }
+  50% {
+    top: 90%;
+  }
+}
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgb(18 128 90 / 0.5);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgb(18 128 90 / 0);
+  }
+}
+
+/* Staggered entrance on page load: style={{ "--d": 2 }} delays by 2 steps */
+@utility reveal {
+  animation: rise 0.8s var(--ease-out-expo) both;
+  animation-delay: calc(var(--d, 0) * 90ms);
+}
+@utility floaty {
+  animation: float 7s ease-in-out infinite;
+  animation-delay: calc(var(--d, 0) * 400ms);
+}
+/* Scroll-triggered where the browser supports it; plain content everywhere else */
+@utility scroll-reveal {
+  @supports (animation-timeline: view()) {
+    animation: rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 35%;
+  }
+}
+@utility shimmer-text {
+  background: linear-gradient(100deg, var(--color-gold) 20%, #e9cf8b 40%, var(--color-gold) 60%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .reveal,
+  .floaty,
+  .scroll-reveal,
+  .shimmer-text {
+    animation: none !important;
+  }
+}
+
+@media print {
+  body::before {
+    display: none;
+  }
 }

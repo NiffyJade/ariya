@@ -1,22 +1,32 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EVENT_KINDS } from "@/lib/config";
-import { formatEventDate } from "@/lib/format";
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { ArrowRight, Plus } from "@/components/icons";
+import { EVENT_KINDS, TIMEZONE } from "@/lib/config";
+import { formatEventDate } from "@/lib/format";
 import { getWorkspace } from "@/lib/workspace";
 import { leaveWorkspace } from "./actions";
 
 export const metadata: Metadata = { title: "Your events" };
 
 const STATUS_STYLES = {
-  draft: "bg-amber-50 text-amber-800",
-  published: "bg-brand-soft text-brand-dark",
-  cancelled: "bg-red-50 text-danger",
+  draft: "bg-amber-50 text-amber-800 ring-amber-200",
+  published: "bg-brand-soft text-brand-dark ring-brand/15",
+  cancelled: "bg-red-50 text-danger ring-red-200",
 } as const;
+
+const part = (iso: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-NG", { timeZone: TIMEZONE, ...opts }).format(new Date(iso));
+
+// Greeting by Lagos time of day
+function greeting() {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, hour: "numeric", hour12: false }).format(new Date()));
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+}
+const isUpcoming = (iso: string) => new Date(iso).getTime() > Date.now();
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
-  const { supabase, org, role, canManage } = await getWorkspace();
+  const { supabase, org, user, role, canManage } = await getWorkspace();
 
   const { data: events } = await supabase
     .from("events")
@@ -35,49 +45,91 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     }),
   );
 
+  const first = String(user.user_metadata?.full_name ?? "").trim().split(/\s+/)[0];
+  const upcoming = (events ?? []).filter((e) => e.status === "published" && isUpcoming(e.starts_at)).length;
+  const guests = counts.reduce((a, b) => a + b, 0);
+
   return (
     <>
-      {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
-      <div className="mb-6 flex items-center justify-between gap-4">
+      {error && <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
+      <div className="reveal mb-10 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Your events</h1>
-          <p className="text-sm text-muted">Registrations, payments and check-in for every event.</p>
+          <p className="eyebrow">{org.name}</p>
+          <h1 className="mt-2 text-4xl sm:text-5xl">
+            {greeting()}
+            {first ? <span className="display-italic text-gold">, {first}</span> : null}
+          </h1>
+          <p className="mt-2 text-[15px] text-muted">Your events, guests and payments at a glance.</p>
         </div>
-        {canManage && <Link href="/dashboard/events/new" className="btn-primary">New event</Link>}
+        {canManage && (
+          <Link href="/dashboard/events/new" className="btn-primary">
+            <Plus /> New event
+          </Link>
+        )}
       </div>
 
+      {!!events?.length && (
+        <dl className="reveal mb-8 grid grid-cols-3 gap-3" style={{ "--d": 1 } as React.CSSProperties}>
+          {[
+            ["Events", events.length],
+            ["Upcoming", upcoming],
+            ["Confirmed guests", guests],
+          ].map(([label, value]) => (
+            <div key={label} className="card px-5 py-4">
+              <dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{label}</dt>
+              <dd className="display mt-1 text-3xl">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
       {!events?.length ? (
-        <div className="card p-10 text-center">
-          <p className="text-lg font-semibold">No events yet</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
-            Create an event, share the link on WhatsApp, and watch RSVPs come in.
-          </p>
-          {canManage && <Link href="/dashboard/events/new" className="btn-primary mt-5">Create your first event</Link>}
+        <div className="card reveal relative overflow-hidden px-6 py-16 text-center" style={{ "--d": 1 } as React.CSSProperties}>
+          <div aria-hidden="true" className="absolute -top-24 left-1/2 size-72 -translate-x-1/2 rounded-full bg-champagne/40 blur-3xl" />
+          <div className="relative">
+            <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-brand-soft text-brand"><Plus className="size-6" /></span>
+            <p className="display mt-6 text-3xl">No events yet</p>
+            <p className="mx-auto mt-2 max-w-sm text-[15px] text-muted">Create an event, share the link on WhatsApp, and watch the RSVPs come in.</p>
+            {canManage && (
+              <Link href="/dashboard/events/new" className="btn-primary mt-7">
+                Create your first event <ArrowRight />
+              </Link>
+            )}
+          </div>
         </div>
       ) : (
         <ul className="grid gap-3">
-          {events.map((e, i) => (
-            <li key={e.id}>
-              <Link href={`/dashboard/events/${e.id}`} className="card flex items-center justify-between gap-4 p-4 hover:border-brand/40">
-                <div className="min-w-0">
-                  <p className="truncate font-semibold">{e.title}</p>
-                  <p className="text-sm text-muted">
-                    {EVENT_KINDS.find((k) => k.value === e.kind)?.label} · {formatEventDate(e.starts_at)}
-                    {e.city && ` · ${e.city}`}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-3 text-sm">
-                  <span className="text-muted">
-                    {counts[i]}
-                    {e.capacity ? ` / ${e.capacity}` : ""} guests
-                  </span>
-                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${STATUS_STYLES[e.status as keyof typeof STATUS_STYLES]}`}>
-                    {e.status}
-                  </span>
-                </div>
-              </Link>
-            </li>
-          ))}
+          {events.map((e, i) => {
+            const pct = e.capacity ? Math.min(100, Math.round((counts[i] / e.capacity) * 100)) : null;
+            return (
+              <li key={e.id} className="reveal" style={{ "--d": 2 + Math.min(i, 5) } as React.CSSProperties}>
+                <Link href={`/dashboard/events/${e.id}`} className="card group flex items-center gap-5 p-4 pr-5 transition duration-300 hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-lift">
+                  <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-ivory text-center leading-none ring-1 ring-line">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-gold">{part(e.starts_at, { month: "short" })}</p>
+                      <p className="display mt-1 text-2xl">{part(e.starts_at, { day: "numeric" })}</p>
+                    </div>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-lg font-semibold tracking-tight">{e.title}</p>
+                    <p className="truncate text-sm text-muted">
+                      {EVENT_KINDS.find((k) => k.value === e.kind)?.label} · {formatEventDate(e.starts_at)}
+                      {e.city && ` · ${e.city}`}
+                    </p>
+                    {pct !== null && <div className="mt-2.5 h-1 max-w-56 overflow-hidden rounded-full bg-ink/10"><div className="h-full rounded-full bg-gradient-to-r from-brand to-brand-bright" style={{ width: `${pct}%` }} /></div>}
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-2 text-sm">
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ${STATUS_STYLES[e.status as keyof typeof STATUS_STYLES]}`}>{e.status}</span>
+                    <span className="text-muted">
+                      {counts[i]}
+                      {e.capacity ? ` / ${e.capacity}` : ""} guests
+                    </span>
+                  </div>
+                  <ArrowRight className="hidden size-5 shrink-0 text-ink/25 transition group-hover:translate-x-1 group-hover:text-brand sm:block" />
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
       {role !== "owner" && (

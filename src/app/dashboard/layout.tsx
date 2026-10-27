@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { signout } from "@/app/(auth)/actions";
+import { DashNav, type NavItem } from "@/components/DashNav";
 import { Logo } from "@/components/Logo";
 import { getWorkspace } from "@/lib/workspace";
 import { switchWorkspace } from "./actions";
@@ -8,29 +8,30 @@ const ROLE_LABEL = { owner: "Owner", admin: "Admin", staff: "Staff" } as const;
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { org, user, canManage, role, workspaces } = await getWorkspace();
+  const items: NavItem[] = [
+    { href: "/dashboard", label: "Events" },
+    ...(canManage ? [{ href: "/dashboard/vendors", label: "Vendors" }, { href: "/dashboard/team", label: "Team" }, { href: "/dashboard/credits", label: "Credits" }] : []),
+    ...(role === "owner" ? [{ href: "/dashboard/payouts", label: "Payouts" }] : []),
+  ];
+  const initial = (String(user.user_metadata?.full_name ?? user.email ?? "A").trim()[0] ?? "A").toUpperCase();
+
   return (
     <div className="min-h-dvh">
-      <header className="border-b border-line bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-          <div className="flex items-center gap-6">
-            <Logo href="/dashboard" />
-            <nav className="flex gap-4 text-sm font-medium text-muted">
-              <Link href="/dashboard" className="hover:text-ink">Events</Link>
-              {canManage && <Link href="/dashboard/vendors" className="hover:text-ink">Vendors</Link>}
-              {canManage && <Link href="/dashboard/team" className="hover:text-ink">Team</Link>}
-              {canManage && <Link href="/dashboard/credits" className="hover:text-ink">Credits</Link>}
-              {role === "owner" && <Link href="/dashboard/payouts" className="hover:text-ink">Payouts</Link>}
-            </nav>
-          </div>
-          <div className="flex items-center gap-3 text-sm">
+      <header className="glass sticky top-0 z-40 border-b border-line/80">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-7 gap-y-2 px-4 py-3 sm:px-6">
+          <Logo href="/dashboard" />
+          <div className="order-3 w-full min-w-0 md:order-none md:w-auto"><DashNav items={items} /></div>
+          <div className="order-2 ml-auto flex items-center gap-2 text-sm md:order-none">
             {workspaces.length > 1 ? (
               <details className="relative">
-                <summary className="max-w-48 cursor-pointer truncate text-muted hover:text-ink" title={user.email}>{org.name} ▾</summary>
-                <ul className="absolute right-0 z-10 mt-2 w-64 rounded-lg border border-line bg-white p-1 shadow-lg" aria-label="Switch workspace">
+                <summary className="flex max-w-52 cursor-pointer list-none items-center gap-1.5 truncate rounded-full border border-line bg-paper px-3.5 py-1.5 font-semibold text-ink/75 transition hover:border-ink/25 [&::-webkit-details-marker]:hidden" title={user.email}>
+                  <span className="truncate">{org.name}</span> <span className="text-[10px]">▾</span>
+                </summary>
+                <ul className="absolute right-0 z-10 mt-2 w-64 rounded-2xl border border-line bg-paper p-1.5 shadow-lift" aria-label="Switch workspace">
                   {workspaces.map((w) => (
                     <li key={w.id}>
                       <form action={switchWorkspace.bind(null, w.id)}>
-                        <button className={`flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left hover:bg-canvas ${w.id === org.id ? "font-semibold text-brand" : ""}`}>
+                        <button className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left transition hover:bg-canvas ${w.id === org.id ? "font-semibold text-brand" : ""}`}>
                           <span className="truncate">{w.name}</span>
                           <span className="shrink-0 text-xs text-muted">{ROLE_LABEL[w.role]}</span>
                         </button>
@@ -40,15 +41,16 @@ export default async function DashboardLayout({ children }: { children: React.Re
                 </ul>
               </details>
             ) : (
-              <span className="hidden max-w-48 truncate text-muted sm:inline" title={user.email}>{org.name}</span>
+              <span className="hidden max-w-48 truncate rounded-full border border-line bg-paper px-3.5 py-1.5 font-semibold text-ink/75 sm:inline" title={user.email}>{org.name}</span>
             )}
+            <span className="grid size-8 place-items-center rounded-full bg-brand text-[13px] font-bold text-white" aria-hidden="true" title={user.email}>{initial}</span>
             <form action={signout}>
-              <button className="font-medium text-muted hover:text-ink">Log out</button>
+              <button className="rounded-full px-3 py-1.5 font-semibold text-ink/60 transition hover:bg-ink/5 hover:text-ink">Log out</button>
             </form>
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">{children}</main>
     </div>
   );
 }

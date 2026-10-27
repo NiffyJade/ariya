@@ -18,12 +18,12 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="text-2xl font-bold">Vendors</h1>
+      <h1 className="text-2xl">Vendors</h1>
       <p className="mb-6 text-sm text-muted">
         Your caterers, photographers, DJs and decorators, saved once and reused across events. Attach them to costs and tasks when you plan.
       </p>
 
-      {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
+      {error && <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
 
       <section className="card p-5">
         <h2 className="mb-3 font-semibold">Add a vendor</h2>

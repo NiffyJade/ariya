@@ -16,7 +16,7 @@ export default async function CheckinPage({ params }: { params: Promise<{ id: st
   return (
     <div className="mx-auto max-w-md">
       <Link href={`/dashboard/events/${event.id}`} className="text-sm text-muted hover:text-ink">← {event.title}</Link>
-      <h1 className="mb-4 mt-2 text-2xl font-bold">Check-in</h1>
+      <h1 className="mb-4 mt-2 text-2xl">Check-in</h1>
       <Scanner
         deps={{
           scope: `event:${event.id}`,

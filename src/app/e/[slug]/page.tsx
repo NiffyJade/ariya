@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Logo } from "@/components/Logo";
-import { APP_NAME } from "@/lib/config";
+import { APP_NAME, EVENT_KINDS, TIMEZONE } from "@/lib/config";
 import { formatEventDate } from "@/lib/format";
 import { guestTotalKobo } from "@/lib/registration";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -48,6 +48,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title: event.title, description, openGraph: { title: event.title, description, type: "website" } };
 }
 
+const part = (iso: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-NG", { timeZone: TIMEZONE, ...opts }).format(new Date(iso));
+
 export default async function PublicEventPage({
   params,
   searchParams,
@@ -90,35 +92,58 @@ export default async function PublicEventPage({
   const end = event.ends_at ?? new Date(new Date(event.starts_at).getTime() + 4 * 3600_000).toISOString();
   gcal.searchParams.set("dates", `${toGcal(new Date(event.starts_at).toISOString())}/${toGcal(new Date(end).toISOString())}`);
   gcal.searchParams.set("location", [event.venue_name, event.venue_address, event.city].filter(Boolean).join(", "));
+  const kind = EVENT_KINDS.find((k) => k.value === event.kind)?.label;
 
   return (
-    <div className="min-h-dvh">
-      <header className="mx-auto flex max-w-3xl items-center px-4 py-4">
-        <Logo />
-      </header>
-      <main className="mx-auto grid max-w-3xl gap-6 px-4 pb-16 md:grid-cols-[1fr_22rem]">
-        <section>
-          {event.organizations?.name && <p className="text-sm font-medium text-brand">{event.organizations.name}</p>}
-          <h1 className="mt-1 text-3xl font-extrabold tracking-tight">{event.title}</h1>
-          <dl className="mt-4 space-y-2 text-[15px]">
-            <div>
-              <dt className="sr-only">When</dt>
-              <dd className="font-medium">{formatEventDate(event.starts_at)}</dd>
-              <dd><a className="text-sm font-medium text-brand" href={gcal.toString()} target="_blank" rel="noopener">Add to calendar</a></dd>
+    <div className="min-h-dvh pb-20">
+      <section className="surface-night relative overflow-hidden pb-32 pt-5 sm:pb-40">
+        <div aria-hidden="true" className="absolute -right-32 -top-32 size-[420px] rounded-full border border-champagne/15" />
+        <div aria-hidden="true" className="absolute -right-12 -top-12 size-[260px] rounded-full border border-champagne/15" />
+        <div className="relative mx-auto max-w-5xl px-5 sm:px-8">
+          <Logo tone="light" />
+          <div className="mt-14 flex flex-wrap items-end gap-x-10 gap-y-6 sm:mt-20">
+            <div className="reveal grid size-20 shrink-0 place-items-center rounded-2xl border border-champagne/30 bg-paper/5 text-center leading-none backdrop-blur sm:size-24">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-champagne">{part(event.starts_at, { month: "short" })}</p>
+                <p className="display mt-1.5 text-4xl sm:text-5xl">{part(event.starts_at, { day: "numeric" })}</p>
+              </div>
+            </div>
+            <div className="min-w-0 flex-1 basis-80">
+              <p className="reveal eyebrow !text-champagne" style={{ "--d": 1 } as React.CSSProperties}>
+                {[kind, event.organizations?.name].filter(Boolean).join(" · ")}
+              </p>
+              <h1 className="reveal mt-3 text-4xl text-paper sm:text-6xl" style={{ "--d": 2 } as React.CSSProperties}>{event.title}</h1>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <main className="relative mx-auto -mt-24 grid max-w-5xl gap-8 px-5 sm:-mt-28 sm:px-8 md:grid-cols-[1fr_22.5rem]">
+        <section className="reveal order-2 pt-2 md:order-1 md:pt-32" style={{ "--d": 3 } as React.CSSProperties}>
+          <dl className="grid gap-5 text-[15px] sm:grid-cols-2">
+            <div className="card p-5">
+              <dt className="eyebrow">When</dt>
+              <dd className="mt-2 font-semibold">{formatEventDate(event.starts_at)}</dd>
+              <dd><a className="mt-1 inline-block text-sm font-semibold text-brand hover:underline" href={gcal.toString()} target="_blank" rel="noopener">Add to calendar</a></dd>
             </div>
             {(event.venue_name || event.city) && (
-              <div>
-                <dt className="sr-only">Where</dt>
-                <dd className="font-medium">{[event.venue_name, event.city].filter(Boolean).join(", ")}</dd>
+              <div className="card p-5">
+                <dt className="eyebrow">Where</dt>
+                <dd className="mt-2 font-semibold">{[event.venue_name, event.city].filter(Boolean).join(", ")}</dd>
                 {event.venue_address && <dd className="text-muted">{event.venue_address}</dd>}
-                <dd><a className="text-sm font-medium text-brand" href={mapsUrl} target="_blank" rel="noopener">Open in Maps</a></dd>
+                <dd><a className="mt-1 inline-block text-sm font-semibold text-brand hover:underline" href={mapsUrl} target="_blank" rel="noopener">Open in Maps</a></dd>
               </div>
             )}
           </dl>
-          {event.description && <div className="mt-6 whitespace-pre-line leading-relaxed text-ink/90">{event.description}</div>}
+          {event.description && (
+            <div className="mt-10">
+              <p className="eyebrow">About</p>
+              <div className="mt-3 whitespace-pre-line text-[17px] leading-relaxed text-ink/85">{event.description}</div>
+            </div>
+          )}
         </section>
 
-        <aside className="card h-fit p-5 md:sticky md:top-6">
+        <aside className="reveal card order-1 h-fit p-6 shadow-lift md:sticky md:top-6 md:order-2" style={{ "--d": 2 } as React.CSSProperties}>
           {payment === "cancelled" && <Notice tone="warn">Payment cancelled. You can try again below.</Notice>}
           {payment === "failed" && <Notice tone="warn">Your payment didn&apos;t go through. Please try again.</Notice>}
           {payment === "pending" && (
@@ -126,16 +151,16 @@ export default async function PublicEventPage({
           )}
           {ended ? (
             <>
-              <h2 className="text-lg font-bold">This event has ended</h2>
+              <h2 className="display text-2xl">This event has ended</h2>
               <p className="mt-2 text-sm text-muted">Registration is closed. If you already registered, your ticket link still works.</p>
             </>
           ) : (
             <>
-              <h2 className="text-lg font-bold">Register</h2>
+              <h2 className="display text-3xl">Register</h2>
               {spotsLeft !== null && spotsLeft > 0 && spotsLeft <= 20 && (
-                <p className="text-sm font-semibold text-gold">Only {spotsLeft} spots left</p>
+                <p className="mt-1 inline-flex rounded-full bg-gold-soft px-3 py-1 text-xs font-bold text-gold">Only {spotsLeft} spots left</p>
               )}
-              <div className="mt-4">
+              <div className="mt-5">
                 <RegisterForm eventId={event.id} ticketTypes={ticketTypes} questions={questions} feeMode={event.fee_mode} />
               </div>
             </>
@@ -153,5 +178,5 @@ function hasEnded(startsAt: string, endsAt: string | null) {
 }
 
 function Notice({ tone, children }: { tone: "warn" | "info"; children: React.ReactNode }) {
-  return <p className={`mb-4 rounded-lg p-3 text-sm ${tone === "warn" ? "bg-amber-50 text-amber-900" : "bg-brand-soft text-brand-dark"}`}>{children}</p>;
+  return <p className={`mb-4 rounded-xl p-3 text-sm ${tone === "warn" ? "bg-amber-50 text-amber-900" : "bg-brand-soft text-brand-dark"}`}>{children}</p>;
 }

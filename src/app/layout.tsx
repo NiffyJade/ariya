@@ -1,4 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource-variable/fraunces/opsz.css";
+import "@fontsource-variable/fraunces/opsz-italic.css";
+import "@fontsource-variable/instrument-sans/index.css";
 import { APP_NAME, APP_TAGLINE } from "@/lib/config";
 import "./globals.css";
 
@@ -7,7 +10,7 @@ export const metadata: Metadata = {
   description: "RSVPs, tickets, payments and check-in for Nigerian events, in one place.",
 };
 
-export const viewport: Viewport = { themeColor: "#0b7a4b", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#faf7f0", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
