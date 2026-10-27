@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getWorkspace } from "@/lib/workspace";
+import { getEventAccess } from "@/lib/workspace";
 import { checkIn, getRoster, syncCheckIns } from "./actions";
 import { Scanner } from "./Scanner";
 
@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Check-in" };
 
 export default async function CheckinPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase } = await getWorkspace();
+  const { supabase } = await getEventAccess(id);
   const { data: event } = await supabase.from("events").select("id, title").eq("id", id).single();
   if (!event) notFound();
 

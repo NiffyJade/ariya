@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { env } from "@/lib/env";
 import { formatEventDate, formatNaira, formatPhone } from "@/lib/format";
-import { getWorkspace } from "@/lib/workspace";
+import { getEventAccess } from "@/lib/workspace";
 import { setEventStatus } from "./actions";
 import { ShareBox } from "./ShareBox";
 
@@ -31,7 +31,7 @@ export default async function EventPage({
   searchParams: Promise<{ created?: string }>;
 }) {
   const [{ id }, { created }] = await Promise.all([params, searchParams]);
-  const { supabase, canManage } = await getWorkspace();
+  const { supabase, canManage } = await getEventAccess(id);
 
   const { data: event } = await supabase
     .from("events")
@@ -78,7 +78,7 @@ export default async function EventPage({
           <Link href={`/dashboard/events/${event.id}/messages`} className="btn-ghost">Messages</Link>
           {canManage && <Link href={`/dashboard/events/${event.id}/gate`} className="btn-ghost">Gate links</Link>}
           <Link href={`/dashboard/events/${event.id}/tasks`} className="btn-ghost">Plan</Link>
-          <a href={`/dashboard/events/${event.id}/guests.csv`} className="btn-ghost">Export CSV</a>
+          {canManage && <a href={`/dashboard/events/${event.id}/guests.csv`} className="btn-ghost">Export CSV</a>}
           {canManage && event.status !== "published" && event.status !== "cancelled" && (
             <form action={bind("published")}><button className="btn-ghost">Publish</button></form>
           )}
@@ -103,7 +103,7 @@ export default async function EventPage({
         <Stat label="Confirmed guests" value={`${confirmed.length}${event.capacity ? ` / ${event.capacity}` : ""}`} />
         <Stat label="Checked in" value={`${checkedIn}`} hint={confirmed.length ? `${Math.round((checkedIn / confirmed.length) * 100)}% show-up` : undefined} />
         <Stat label="Awaiting payment" value={`${guests.length - confirmed.length}`} />
-        <Stat label="Your earnings" value={formatNaira(netKobo)} hint="After booking fees" />
+        {canManage && <Stat label="Your earnings" value={formatNaira(netKobo)} hint="After booking fees" />}
       </section>
 
       <section className="card mt-6 overflow-hidden">
@@ -135,7 +135,7 @@ export default async function EventPage({
                     <td className="px-4 py-3">
                       <p>{g.ticket_types?.name}</p>
                       {g.tickets && <p className="font-mono text-xs text-muted">{g.tickets.code}</p>}
-                      {g.amount_kobo > 0 && <p className="text-muted">{formatNaira(g.amount_kobo)}</p>}
+                      {canManage && g.amount_kobo > 0 && <p className="text-muted">{formatNaira(g.amount_kobo)}</p>}
                     </td>
                     <td className="px-4 py-3 text-muted">
                       {Object.entries(g.answers ?? {}).map(([q, a]) => (

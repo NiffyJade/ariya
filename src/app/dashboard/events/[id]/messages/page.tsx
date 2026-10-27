@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatEventDate } from "@/lib/format";
 import { getHealth } from "@/lib/health";
-import { getWorkspace } from "@/lib/workspace";
+import { getEventAccess } from "@/lib/workspace";
 import { Composer } from "./Composer";
 
 export const metadata: Metadata = { title: "Messages" };
@@ -16,7 +16,7 @@ const REMINDERS = [
 
 export default async function MessagesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, canManage } = await getWorkspace();
+  const { supabase, canManage } = await getEventAccess(id);
 
   const [health, { data: event }, { data: blasts }, { data: runs }] = await Promise.all([
     getHealth(),
@@ -66,6 +66,7 @@ export default async function MessagesPage({ params }: { params: Promise<{ id: s
         </section>
       )}
 
+      {canManage && (
       <section className="card mt-6 overflow-hidden">
         <h2 className="border-b border-line p-4 font-semibold">Sent</h2>
         {!blasts?.length ? (
@@ -88,6 +89,7 @@ export default async function MessagesPage({ params }: { params: Promise<{ id: s
           </ul>
         )}
       </section>
+      )}
     </div>
   );
 }

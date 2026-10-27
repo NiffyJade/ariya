@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { flushOutboxSoon } from "@/lib/outbox";
-import { getWorkspace } from "@/lib/workspace";
+import { getEventAccess } from "@/lib/workspace";
 
 export async function setEventStatus(eventId: string, status: "draft" | "published" | "cancelled") {
-  const { supabase, canManage } = await getWorkspace();
+  const { supabase, canManage } = await getEventAccess(eventId);
   if (!canManage) throw new Error("Not allowed");
   // RLS limits this to events in the caller's workspace
   const { error } = await supabase.from("events").update({ status }).eq("id", eventId);

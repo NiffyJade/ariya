@@ -40,6 +40,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const text = (page) => page.evaluate(() => document.body.innerText);
 
 let userId;
+const extraUserIds = [];
 let browser;
 let eventId;
 try {
@@ -206,6 +207,7 @@ try {
   await waitText(org, /Offline\./);
   await typeCode(org, codes["Offline Alpha"]);
   await waitText(org, /welcome!/i);
+  const alphaScannedAt = Date.now();
   const alphaText = await text(org);
   step("OFFLINE: a guest is welcomed from the list on the device and the scan is queued", /Offline Alpha/.test(alphaText) && /1 check-in will be sent/.test(alphaText), alphaText.slice(0, 400));
   step("OFFLINE: nothing reached the server yet", (await ticketRow(codes["Offline Alpha"])).checked_in_at === null);
@@ -227,7 +229,8 @@ try {
   const alpha = await ticketRow(codes["Offline Alpha"]);
   const bravo = await ticketRow(codes["Offline Bravo"]);
   step("BACK ONLINE: the queued check-in reached the server, recorded under the organizer", !!alpha.checked_in_at && alpha.checked_in_by === userId, JSON.stringify(alpha));
-  step("BACK ONLINE: the scan time is when it happened, not when it synced", Date.now() - new Date(alpha.checked_in_at).getTime() > 3000);
+  const alphaAt = new Date(alpha.checked_in_at).getTime();
+  step("BACK ONLINE: the scan time is when it happened, not when it synced", Math.abs(alphaAt - alphaScannedAt) < 8000 && Date.now() - alphaAt > 1500, `scan ${alphaScannedAt} stored ${alphaAt} now ${Date.now()}`);
   step("BACK ONLINE: the other gate's earlier check-in wins and is not overwritten", bravo.checked_in_by === null && Date.now() - new Date(bravo.checked_in_at).getTime() > 2 * 60 * 1000, JSON.stringify(bravo));
   const notices = await org.$eval('[data-testid="notices"]', (el) => el.innerText).catch(() => "");
   step("BACK ONLINE: the device reports the conflict by guest name", /already been checked in at another gate/.test(notices) && /Offline Bravo/.test(notices), notices);
@@ -402,6 +405,128 @@ try {
   step("removing a vendor keeps its costs and payments (just without the vendor name)", /Catering for 300 guests/.test(await text(org)) && /Paid so far\s*₦200,000/i.test(await text(org)) && !/Mama Put Catering/.test(await text(org)));
   step("no JavaScript errors on the planning pages", pageErrors.length === pageErrors2, pageErrors.slice(pageErrors2).join(" | "));
 
+  // ---------- Team: invite a staff member ----------
+  org.on("dialog", (d) => d.accept());
+  const makeUser = async (mail, name) => {
+    const r = await fetch(`${SB}/auth/v1/admin/users`, { method: "POST", headers: adminHeaders, body: JSON.stringify({ email: mail, password, email_confirm: true, user_metadata: { full_name: name } }) });
+    const u = await r.json();
+    extraUserIds.push(u.id);
+    return u.id;
+  };
+  const kemiEmail = `ariya-e2e-kemi-${stamp}@example.com`;
+  const intruderEmail = `ariya-e2e-intruder-${stamp}@example.com`;
+  const kemiId = await makeUser(kemiEmail, "Kemi Gatelead");
+  await makeUser(intruderEmail, "Ivy Intruder");
+  const logIn = async (page, mail) => {
+    await page.type("#email", mail);
+    await page.type("#password", password);
+    await page.evaluate(() => document.querySelector("button[type=submit]").click());
+  };
+
+  await org.goto(`${APP}/dashboard/team`, { waitUntil: "networkidle2" });
+  await org.type("#label", "Kemi, gate lead");
+  await org.type("#email", kemiEmail);
+  await clickButton(org, "Create invite link");
+  await waitText(org, /Kemi, gate lead/);
+  const waiting = await text(org);
+  const inviteUrl = await org.$eval('input[aria-label="Invite link for staff"]', (el) => el.value);
+  step("the owner creates a staff invite locked to Kemi's email", /\/invite\/[a-f0-9]{36}$/.test(inviteUrl) && waiting.includes(`only for ${kemiEmail}`), waiting.slice(0, 300));
+
+  const kemi = await (await browser.createBrowserContext()).newPage();
+  await kemi.setViewport({ width: 1100, height: 900 });
+  await kemi.goto(inviteUrl, { waitUntil: "networkidle2" });
+  const invited = await text(kemi);
+  step("signed-out, the invite link shows the workspace and role and offers log in / sign up", /invited to join/i.test(invited) && /E2E Tester's events/.test(invited) && /Staff/.test(invited) && /Log in to join/.test(invited) && /Create an account/.test(invited), invited.slice(0, 300));
+  await kemi.screenshot({ path: shots + "10a-invite.png" });
+
+  // Someone else with the link can't use it
+  const ivy = await (await browser.createBrowserContext()).newPage();
+  await ivy.goto(`${APP}/login?next=${encodeURIComponent(new URL(inviteUrl).pathname)}`, { waitUntil: "networkidle2" });
+  await logIn(ivy, intruderEmail);
+  await ivy.waitForFunction(() => location.pathname.startsWith("/invite/"), { timeout: 40000 });
+  await clickButton(ivy, "Join");
+  await waitText(ivy, /different email address/);
+  step("a different account can't use an email-locked invite", true);
+
+  // Kemi logs in from the link and joins
+  await clickButton(kemi, "Log in to join").catch(() => {});
+  await kemi.evaluate(() => [...document.querySelectorAll("a")].find((a) => a.textContent.includes("Log in to join")).click());
+  await kemi.waitForFunction(() => location.pathname === "/login", { timeout: 30000 });
+  await logIn(kemi, kemiEmail);
+  await kemi.waitForFunction(() => location.pathname.startsWith("/invite/"), { timeout: 40000 });
+  await waitText(kemi, /Signed in as/);
+  step("after logging in she is brought back to the invite", /Join E2E Tester's events/.test(await text(kemi)));
+  await clickButton(kemi, "Join");
+  await kemi.waitForFunction(() => location.pathname === "/dashboard", { timeout: 40000 });
+  await waitText(kemi, /E2E Wedding of Ada/);
+  const nav = await kemi.$$eval("header nav a", (els) => els.map((e) => e.innerText.trim()));
+  step("Kemi joins as staff and lands in the owner's workspace, seeing its events", nav.join() === "Events", `${nav.join()} | ${(await text(kemi)).slice(0, 200)}`);
+  const switcher = await kemi.$eval("header summary", (el) => el.innerText).catch(() => "");
+  step("a person in two workspaces gets a workspace switcher showing the current one", /E2E Tester's events/.test(switcher), switcher);
+  await kemi.screenshot({ path: shots + "10b-staff-dashboard.png" });
+
+  // What staff can and can't see
+  await kemi.goto(`${APP}/dashboard/events/${eventId}`, { waitUntil: "networkidle2" });
+  const staffEvent = await text(kemi);
+  step("staff see the guests and the check-in, but no earnings, CSV export or gate-link management", /Check-in/.test(staffEvent) && /Confirmed guests/i.test(staffEvent) && !/earnings/i.test(staffEvent) && !/Export CSV/.test(staffEvent) && !/Gate links/.test(staffEvent), staffEvent.slice(0, 300));
+  const csvStatus = await kemi.evaluate(async (id) => (await fetch(`/dashboard/events/${id}/guests.csv`)).status, eventId);
+  step("staff can't download the guest CSV (it has amounts and contact details)", csvStatus === 403, String(csvStatus));
+  await kemi.goto(`${APP}/dashboard/events/${eventId}/tasks`, { waitUntil: "networkidle2" });
+  await kemi.click('button[aria-label^="Mark done: Book the venue"]');
+  await waitText(kemi, /2 of 13 done/);
+  step("staff can tick off tasks", true);
+  step("staff can't add tasks", (await kemi.$("#title")) === null);
+  await kemi.goto(`${APP}/dashboard/events/${eventId}/budget`, { waitUntil: "networkidle2" });
+  step("the budget redirects staff away", kemi.url().endsWith("/tasks"), kemi.url());
+  for (const path of ["/dashboard/credits", "/dashboard/team", "/dashboard/vendors"]) {
+    await kemi.goto(`${APP}${path}`, { waitUntil: "networkidle2" });
+    step(`${path} sends staff back to the dashboard`, new URL(kemi.url()).pathname === "/dashboard", kemi.url());
+  }
+  await kemi.goto(`${APP}/dashboard/events/${eventId}/checkin`, { waitUntil: "networkidle2" });
+  step("staff can use the check-in scanner", /Check-in/.test(await text(kemi)) && (await kemi.$('input[placeholder^="Ticket code"]')) !== null);
+
+  // The owner's view of the team, and a used link
+  await org.goto(`${APP}/dashboard/team`, { waitUntil: "networkidle2" });
+  const teamText = await text(org);
+  const members = await org.$$eval('[data-testid="member"]', (els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
+  step("the team page lists Kemi with her email as staff, and the invite is no longer pending", members.length === 2 && members.some((m) => m.includes("Kemi Gatelead") && m.includes(kemiEmail)) && !/Waiting to be accepted/.test(teamText), JSON.stringify(members));
+  const reuse = await (await browser.createBrowserContext()).newPage();
+  await reuse.goto(inviteUrl, { waitUntil: "networkidle2" });
+  step("a used invite link can't be used again", /isn't active/.test(await text(reuse)) && /already been used/.test(await text(reuse)), (await text(reuse)).slice(0, 200));
+
+  // Promote, then remove
+  await org.select('select[aria-label^="Role for Kemi"]', "admin");
+  await org.evaluate(() => [...document.querySelectorAll('[data-testid="member"]')].find((m) => m.innerText.includes("Kemi")).querySelector("button").click());
+  for (let i = 0; i < 20; i++) {
+    const [{ role }] = await sql`select role from public.organization_members where user_id = ${kemiId} and org_id = (select org_id from public.events where id = ${eventId})`;
+    if (role === "admin") break;
+    await sleep(1000);
+  }
+  await kemi.goto(`${APP}/dashboard`, { waitUntil: "networkidle2" });
+  const adminNav = await kemi.$$eval("header nav a", (els) => els.map((e) => e.innerText.trim()));
+  step("promoting her to admin opens Vendors, Team and Credits, but not Payouts", adminNav.join() === "Events,Vendors,Team,Credits", adminNav.join());
+  await org.goto(`${APP}/dashboard/team`, { waitUntil: "networkidle2" });
+  await org.evaluate(() => [...document.querySelectorAll('[data-testid="member"]')].find((m) => m.innerText.includes("Kemi")).querySelector("button.text-danger, form button[class*=danger]").click());
+  await waitText(org, /People \(1\)/);
+  const gone = (await sql`select count(*)::int n from public.organization_members where user_id = ${kemiId} and org_id = (select org_id from public.events where id = ${eventId})`)[0].n;
+  step("the owner removes Kemi and her membership is gone", gone === 0);
+  await kemi.goto(`${APP}/dashboard`, { waitUntil: "networkidle2" });
+  const afterRemoval = await text(kemi);
+  step("removed, Kemi is back to her own empty workspace and sees none of the events", !/E2E Wedding of Ada/.test(afterRemoval) && /No events yet/.test(afterRemoval) && (await kemi.$("header summary")) === null, afterRemoval.slice(0, 200));
+  const gone404 = await kemi.goto(`${APP}/dashboard/events/${eventId}`, { waitUntil: "networkidle2" });
+  const goneText = await text(kemi);
+  step("and the event page is no longer reachable for her", gone404.status() === 404 || /could not be found|not found/i.test(goneText), `${gone404.status()} ${kemi.url()} ${goneText.replace(/\s+/g, " ").slice(0, 400)}`);
+
+  // Someone with no access to the event must get "not found" on every one of its screens
+  const blocked = [];
+  for (const sub of ["", "/tasks", "/budget", "/gate", "/checkin", "/messages"]) {
+    const res = await kemi.goto(`${APP}/dashboard/events/${eventId}${sub}`, { waitUntil: "networkidle2" });
+    const t = await text(kemi);
+    if (!(res.status() === 404 || /could not be found/i.test(t)) || /Export CSV|Gate links|earnings/i.test(t)) blocked.push(sub || "/");
+  }
+  const csvOutsider = await kemi.evaluate(async (id) => (await fetch(`/dashboard/events/${id}/guests.csv`)).status, eventId);
+  step("a person with no access gets 'not found' on every screen of the event, and the CSV is refused", blocked.length === 0 && csvOutsider === 404, `leaking: ${blocked.join(", ")} csv: ${csvOutsider}`);
+
   // ---------- The event is over ----------
   await sql`update public.events set starts_at = now() - interval '2 days' where id = ${eventId}`;
   await guest.goto(`${APP}/e/${slug}`, { waitUntil: "networkidle2" });
@@ -444,6 +569,7 @@ try {
   await browser?.close().catch(() => {});
   // Cleanup: deleting the user cascades org → events → registrations → tickets → payments
   if (eventId) await sql`delete from public.automation_outbox where payload->'event'->>'id' = ${eventId}`;
+  for (const id of extraUserIds) await fetch(`${SB}/auth/v1/admin/users/${id}`, { method: "DELETE", headers: adminHeaders });
   if (userId) {
     await fetch(`${SB}/auth/v1/admin/users/${userId}`, { method: "DELETE", headers: adminHeaders });
     const [left] = await sql`select (select count(*)::int from public.organizations where owner_id = ${userId}) orgs, (select count(*)::int from public.events where id = ${eventId ?? "00000000-0000-0000-0000-000000000000"}) events, (select count(*)::int from auth.users where id = ${userId}) users`;

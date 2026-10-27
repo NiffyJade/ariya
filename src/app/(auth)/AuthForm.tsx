@@ -49,9 +49,9 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
       </button>
       <p className="text-center text-sm text-muted">
         {mode === "login" ? (
-          <>New here? <Link className="font-semibold text-brand" href="/signup">Create an account</Link></>
+          <>New here? <Link className="font-semibold text-brand" href={next ? `/signup?next=${encodeURIComponent(next)}` : "/signup"}>Create an account</Link></>
         ) : (
-          <>Have an account? <Link className="font-semibold text-brand" href="/login">Log in</Link></>
+          <>Have an account? <Link className="font-semibold text-brand" href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"}>Log in</Link></>
         )}
       </p>
     </form>

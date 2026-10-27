@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EVENT_KINDS } from "@/lib/config";
 import { formatEventDate } from "@/lib/format";
+import { ConfirmButton } from "@/components/ConfirmButton";
 import { getWorkspace } from "@/lib/workspace";
+import { leaveWorkspace } from "./actions";
 
 export const metadata: Metadata = { title: "Your events" };
 
@@ -12,8 +14,9 @@ const STATUS_STYLES = {
   cancelled: "bg-red-50 text-danger",
 } as const;
 
-export default async function DashboardPage() {
-  const { supabase, org, canManage } = await getWorkspace();
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const { error } = await searchParams;
+  const { supabase, org, role, canManage } = await getWorkspace();
 
   const { data: events } = await supabase
     .from("events")
@@ -34,6 +37,7 @@ export default async function DashboardPage() {
 
   return (
     <>
+      {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
       <div className="mb-6 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Your events</h1>
@@ -75,6 +79,12 @@ export default async function DashboardPage() {
             </li>
           ))}
         </ul>
+      )}
+      {role !== "owner" && (
+        <form action={leaveWorkspace.bind(null, org.id)} className="mt-10 text-center text-sm text-muted">
+          You&apos;re {role === "admin" ? "an admin" : "staff"} in <strong>{org.name}</strong>.{" "}
+          <ConfirmButton message={`Leave ${org.name}? You'll lose access until someone invites you again.`} className="font-medium text-danger hover:underline">Leave this workspace</ConfirmButton>
+        </form>
       )}
     </>
   );

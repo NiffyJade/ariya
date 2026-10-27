@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { STARTER_TASKS } from "@/lib/config";
 import { daysBeforeEvent, todayLagos } from "@/lib/format";
 import { backTo, dateField, requireManager, textField } from "@/lib/plan";
-import { getWorkspace } from "@/lib/workspace";
+import { getEventAccess } from "@/lib/workspace";
 
 const path = (eventId: string) => `/dashboard/events/${eventId}/tasks`;
 
@@ -29,7 +29,7 @@ export async function addTask(eventId: string, form: FormData) {
 
 // Any member of the workspace can move a task along
 export async function setTaskStatus(eventId: string, taskId: string, status: "todo" | "doing" | "done") {
-  const { supabase } = await getWorkspace();
+  const { supabase } = await getEventAccess(eventId);
   if (!["todo", "doing", "done"].includes(status)) return;
   const { error } = await supabase.from("tasks").update({ status }).eq("id", taskId).eq("event_id", eventId);
   if (error) {

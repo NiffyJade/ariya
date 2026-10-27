@@ -49,7 +49,8 @@ export async function signup(_: AuthState, form: FormData): Promise<AuthState> {
     },
   });
   if (error) return { error: error.message };
-  return { message: "Check your email for a link to verify your account." };
+  const fromInvite = String(form.get("next") ?? "").startsWith("/invite/");
+  return { message: fromInvite ? "Check your email and verify your account, then open your invite link again to join." : "Check your email for a link to verify your account." };
 }
 
 export async function signout() {

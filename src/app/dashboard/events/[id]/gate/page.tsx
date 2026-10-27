@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { env } from "@/lib/env";
 import { formatEventDate } from "@/lib/format";
-import { getWorkspace } from "@/lib/workspace";
+import { getEventAccess } from "@/lib/workspace";
 import { revokeGateLink } from "./actions";
 import { CopyLink, CreateGateLinkForm } from "./GateForm";
 
@@ -14,7 +14,7 @@ const hasExpired = (iso: string) => new Date(iso).getTime() <= Date.now();
 
 export default async function GateLinksPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, canManage } = await getWorkspace();
+  const { supabase, canManage } = await getEventAccess(id);
   if (!canManage) redirect(`/dashboard/events/${id}`);
 
   const { data: event } = await supabase.from("events").select("id, title").eq("id", id).single();

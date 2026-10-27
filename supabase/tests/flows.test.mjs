@@ -755,6 +755,205 @@ await test("removing a vendor keeps its costs and tasks; removing an event remov
   assert(left.i === 0 && left.p === 0 && left.t === 0, JSON.stringify(left));
 });
 
+// --- Team invites -----------------------------------------------------------
+let adminUser, joiner, joiner2, lockedUser, staffInvite, adminInvite;
+const newUser = async (email) => (await one(`insert into auth.users (email) values ($1) returning id`, [email])).id;
+const roleOf = async (org_id, user_id) => (await one(`select role from public.organization_members where org_id = $1 and user_id = $2`, [org_id, user_id]))?.role ?? null;
+
+await test("owners invite admins or staff; admins invite staff only; staff and strangers invite no one", async () => {
+  await db.exec("reset role");
+  adminUser = await newUser("teamadmin@example.com");
+  joiner = await newUser("joiner@example.com");
+  joiner2 = await newUser("joiner2@example.com");
+  lockedUser = await newUser("Locked@Example.com");
+  await db.query(`insert into public.organization_members (org_id, user_id, role) values ($1, $2, 'admin')`, [org.id, adminUser]);
+  await asUser(owner);
+  staffInvite = await one(`select * from public.create_invite($1, 'staff', 'Kemi, gate lead', null)`, [org.id]);
+  adminInvite = await one(`select * from public.create_invite($1, 'admin', 'Co-organizer', null)`, [org.id]);
+  assert(/^[a-f0-9]{36}$/.test(staffInvite.token) && staffInvite.role === "staff" && staffInvite.label === "Kemi, gate lead", JSON.stringify(staffInvite));
+  const days = (new Date(staffInvite.expires_at) - Date.now()) / 86400e3;
+  assert(days > 6.9 && days < 7.1, `expires in ${days} days`);
+  await db.exec("reset role");
+  await asUser(adminUser);
+  await one(`select * from public.create_invite($1, 'staff', 'Admin-made', null)`, [org.id]);
+  await expectError(`select public.create_invite($1, 'admin', 'x', null)`, [org.id], "FORBIDDEN");
+  await expectError(`select public.create_invite($1, 'owner', 'x', null)`, [org.id], "FORBIDDEN");
+  await db.exec("reset role");
+  for (const uid of [staff, stranger]) {
+    await asUser(uid);
+    await expectError(`select public.create_invite($1, 'staff', 'x', null)`, [org.id], "FORBIDDEN");
+    await db.exec("reset role");
+  }
+  await asUser(owner);
+  await expectError(`select public.create_invite($1, 'staff', 'x', 'not-an-email')`, [org.id], "EMAIL_INVALID");
+});
+
+await test("only owners and admins can read invites and the member list", async () => {
+  await db.exec("reset role");
+  await asUser(adminUser);
+  assert((await db.query(`select id from public.workspace_invites`)).rows.length >= 2, "admin can't see invites");
+  const members = (await db.query(`select * from public.workspace_members($1)`, [org.id])).rows;
+  assert(members.length >= 3 && members[0].role === "owner" && members.some((m) => m.email === "teamadmin@example.com"), JSON.stringify(members.map((m) => [m.email, m.role])));
+  await db.exec("reset role");
+  for (const uid of [staff, stranger]) {
+    await asUser(uid);
+    assert((await db.query(`select id from public.workspace_invites`)).rows.length === 0, "non-admin can read invites");
+    await expectError(`select * from public.workspace_members($1)`, [org.id], "FORBIDDEN");
+    await db.exec("reset role");
+  }
+  await db.exec("set role anon");
+  await expectError(`select * from public.invite_info($1)`, [staffInvite.token], "permission denied");
+  await db.exec("reset role");
+  await db.exec("set role service_role");
+  const info = (await one(`select * from public.invite_info($1)`, [staffInvite.token]));
+  assert(info.status === "valid" && info.org_name && info.role === "staff" && info.email_locked === false, JSON.stringify(info));
+  assert((await one(`select count(*)::int n from public.invite_info('nope')`)).n === 0, "unknown token returned a row");
+});
+
+await test("accepting an invite makes the person a member with the invited role, once", async () => {
+  await db.exec("reset role");
+  await asUser(joiner);
+  const res = (await one(`select public.accept_invite($1) as r`, [staffInvite.token])).r;
+  assert(res.org_id === org.id && res.role === "staff" && res.already_member === false, JSON.stringify(res));
+  await db.exec("reset role");
+  assert((await roleOf(org.id, joiner)) === "staff", "membership missing");
+  const used = await one(`select accepted_by, accepted_at from public.workspace_invites where id = $1`, [staffInvite.id]);
+  assert(used.accepted_by === joiner && used.accepted_at, "invite not marked used");
+  await asUser(joiner2);
+  await expectError(`select public.accept_invite($1)`, [staffInvite.token], "INVITE_INVALID");
+  await expectError(`select public.accept_invite('not-a-token')`, [], "INVITE_INVALID");
+  await db.exec("reset role");
+  await db.exec("set role anon");
+  await expectError(`select public.accept_invite($1)`, [adminInvite.token], "permission denied");
+});
+
+await test("a new member sees the workspace's tasks but nothing financial", async () => {
+  await db.exec("reset role");
+  const e = (await one(`insert into public.events (org_id, slug, title, starts_at, status) values ($1, 'team-event-mn34', 'Team Event', now() + interval '20 days', 'draft') returning id`, [org.id])).id;
+  await db.query(`insert into public.tasks (event_id, title) values ($1, 'A shared task')`, [e]);
+  await db.query(`insert into public.vendors (org_id, name) values ($1, 'Secret vendor')`, [org.id]);
+  await asUser(joiner);
+  assert((await db.query(`select id from public.tasks where event_id = $1`, [e])).rows.length === 1, "staff can't see tasks");
+  assert((await db.query(`select id from public.vendors`)).rows.length === 0, "staff can see vendors");
+  for (const t of ["payments", "credit_ledger", "blasts"]) assert((await db.query(`select 1 from public.${t}`)).rows.length === 0, `staff can read ${t}`);
+  await expectError(`select public.my_credit_balance($1)`, [org.id], "FORBIDDEN");
+  assert((await db.query(`select id from public.registrations`)).rows.length > 0, "staff must still see the guest list");
+  await db.exec("reset role");
+  await asUser(owner);
+  for (const t of ["payments", "credit_ledger", "blasts"]) assert((await db.query(`select 1 from public.${t}`)).rows.length > 0, `owner lost access to ${t}`);
+  await db.exec("reset role");
+});
+
+await test("an existing member opening another invite doesn't spend it", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  const spare = await one(`select * from public.create_invite($1, 'staff', 'Spare', null)`, [org.id]);
+  await db.exec("reset role");
+  await asUser(joiner);
+  const res = (await one(`select public.accept_invite($1) as r`, [spare.token])).r;
+  assert(res.already_member === true, JSON.stringify(res));
+  await db.exec("reset role");
+  assert((await one(`select accepted_at from public.workspace_invites where id = $1`, [spare.id])).accepted_at === null, "the spare invite was consumed");
+  assert((await roleOf(org.id, joiner)) === "staff", "role changed");
+});
+
+await test("an invite locked to an email only works for that account (any letter case)", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  const locked = await one(`select * from public.create_invite($1, 'staff', 'Locked', ' LOCKED@example.com ')`, [org.id]);
+  assert(locked.email === "locked@example.com", `stored as ${locked.email}`);
+  await db.exec("reset role");
+  await asUser(joiner2);
+  await expectError(`select public.accept_invite($1)`, [locked.token], "EMAIL_MISMATCH");
+  await db.exec("reset role");
+  assert((await roleOf(org.id, joiner2)) === null, "wrong account got in");
+  await asUser(lockedUser);
+  assert((await one(`select public.accept_invite($1) as r`, [locked.token])).r.already_member === false, "right account refused");
+  await db.exec("reset role");
+  assert((await roleOf(org.id, lockedUser)) === "staff", "locked invite didn't add the member");
+});
+
+await test("expired and revoked invites are dead; admins can only revoke staff invites", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  const a = await one(`select * from public.create_invite($1, 'staff', 'Will expire', null)`, [org.id]);
+  const b = await one(`select * from public.create_invite($1, 'staff', 'Will be revoked', null)`, [org.id]);
+  await db.exec("reset role");
+  await db.query(`update public.workspace_invites set expires_at = now() - interval '1 minute' where id = $1`, [a.id]);
+  await asUser(adminUser);
+  await db.query(`select public.revoke_invite($1)`, [b.id]);
+  await expectError(`select public.revoke_invite($1)`, [adminInvite.id], "FORBIDDEN");
+  await db.exec("reset role");
+  await asUser(joiner2);
+  await expectError(`select public.accept_invite($1)`, [a.token], "INVITE_INVALID");
+  await expectError(`select public.accept_invite($1)`, [b.token], "INVITE_INVALID");
+  await db.exec("reset role");
+  await db.exec("set role service_role");
+  assert((await one(`select status from public.invite_info($1)`, [a.token])).status === "expired" && (await one(`select status from public.invite_info($1)`, [b.token])).status === "revoked", "status labels");
+});
+
+await test("who can remove or re-role whom", async () => {
+  await db.exec("reset role");
+  const strangerOrg = (await one(`select id from public.organizations where owner_id = $1`, [stranger])).id;
+  // admins can't remove admins or the owner, and can't remove themselves; owners can't be removed by anyone
+  await asUser(adminUser);
+  await expectError(`select public.remove_member($1, $2)`, [org.id, owner], "FORBIDDEN");
+  await expectError(`select public.remove_member($1, $2)`, [org.id, adminUser], "FORBIDDEN");
+  await expectError(`select public.set_member_role($1, $2, 'admin')`, [org.id, joiner], "FORBIDDEN");
+  await expectError(`select public.remove_member($1, $2)`, [strangerOrg, stranger], "FORBIDDEN");
+  await db.exec("reset role");
+  await asUser(owner);
+  await expectError(`select public.remove_member($1, $2)`, [org.id, owner], "FORBIDDEN");
+  await expectError(`select public.set_member_role($1, $2, 'staff')`, [org.id, owner], "FORBIDDEN");
+  await expectError(`select public.set_member_role($1, $2, 'owner')`, [org.id, joiner], "FORBIDDEN");
+  await db.exec("reset role");
+  // staff and strangers can't remove anyone
+  for (const uid of [joiner, stranger]) {
+    await asUser(uid);
+    await expectError(`select public.remove_member($1, $2)`, [org.id, lockedUser], "FORBIDDEN");
+    await db.exec("reset role");
+  }
+  // an admin removes a staff member; the owner promotes and removes
+  await asUser(adminUser);
+  await db.query(`select public.remove_member($1, $2)`, [org.id, lockedUser]);
+  await db.exec("reset role");
+  assert((await roleOf(org.id, lockedUser)) === null, "admin couldn't remove staff");
+  await asUser(owner);
+  await db.query(`select public.set_member_role($1, $2, 'admin')`, [org.id, joiner]);
+  await db.exec("reset role");
+  assert((await roleOf(org.id, joiner)) === "admin", "owner couldn't promote");
+  await asUser(owner);
+  await db.query(`select public.set_member_role($1, $2, 'staff')`, [org.id, joiner]);
+  await db.query(`select public.remove_member($1, $2)`, [org.id, adminUser]);
+  await db.exec("reset role");
+  assert((await roleOf(org.id, adminUser)) === null, "owner couldn't remove an admin");
+});
+
+await test("a removed member loses access immediately; members can leave but owners can't", async () => {
+  await db.exec("reset role");
+  await asUser(adminUser);
+  assert((await db.query(`select id from public.tasks`)).rows.length === 0, "removed admin still sees tasks");
+  await expectError(`select * from public.workspace_members($1)`, [org.id], "FORBIDDEN");
+  await db.exec("reset role");
+  await asUser(joiner);
+  await db.query(`select public.leave_workspace($1)`, [org.id]);
+  await db.exec("reset role");
+  assert((await roleOf(org.id, joiner)) === null, "leaving didn't remove the membership");
+  await asUser(owner);
+  await expectError(`select public.leave_workspace($1)`, [org.id], "OWNER_CANNOT_LEAVE");
+  await db.exec("reset role");
+  await asUser(stranger);
+  await expectError(`select public.leave_workspace($1)`, [org.id], "NOT_A_MEMBER");
+});
+
+await test("a workspace can have at most 20 open invites", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  const open = (await one(`select count(*)::int n from public.workspace_invites where org_id = $1 and accepted_at is null and revoked_at is null and expires_at > now()`, [org.id])).n;
+  for (let i = open; i < 20; i++) await db.query(`select public.create_invite($1, 'staff', 'filler', null)`, [org.id]);
+  await expectError(`select public.create_invite($1, 'staff', 'one too many', null)`, [org.id], "TOO_MANY_INVITES");
+});
+
 await test("an organizer who checked in guests, sent a blast and requested a payout can be deleted", async () => {
   await db.exec("reset role");
   // owner has checked a guest in, created a blast, and requested a payout in the tests above

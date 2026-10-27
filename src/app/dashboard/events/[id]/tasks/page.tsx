@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PlanTabs } from "@/components/PlanTabs";
 import { formatDay, todayLagos } from "@/lib/format";
-import { getWorkspace } from "@/lib/workspace";
+import { getEventAccess } from "@/lib/workspace";
 import { addStarterTasks, addTask, deleteTask, setTaskStatus } from "./actions";
 
 export const metadata: Metadata = { title: "Tasks" };
@@ -19,7 +19,7 @@ type Task = {
 
 export default async function TasksPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
   const [{ id }, { error }] = await Promise.all([params, searchParams]);
-  const { supabase, canManage } = await getWorkspace();
+  const { supabase, canManage } = await getEventAccess(id);
 
   const [{ data: event }, { data }, { data: vendors }] = await Promise.all([
     supabase.from("events").select("id, title, kind").eq("id", id).single(),

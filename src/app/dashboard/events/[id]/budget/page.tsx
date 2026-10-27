@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { PlanTabs } from "@/components/PlanTabs";
 import { COST_CATEGORIES } from "@/lib/config";
 import { formatDay, formatNaira, todayLagos } from "@/lib/format";
-import { getWorkspace } from "@/lib/workspace";
+import { getEventAccess } from "@/lib/workspace";
 import { addCost, addPayment, deleteCost, deletePayment, setAgreedPrice, setEventBudget } from "./actions";
 
 export const metadata: Metadata = { title: "Budget" };
@@ -24,7 +24,7 @@ const naira = (kobo: number | null) => (kobo === null ? "" : String(kobo / 100))
 
 export default async function BudgetPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
   const [{ id }, { error }] = await Promise.all([params, searchParams]);
-  const { supabase, canManage } = await getWorkspace();
+  const { supabase, canManage } = await getEventAccess(id);
   if (!canManage) redirect(`/dashboard/events/${id}/tasks`);
 
   const [{ data: event }, { data }, { data: vendors }, { data: regs }] = await Promise.all([

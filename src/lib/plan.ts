@@ -1,7 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { nairaToKobo } from "@/lib/format";
-import { getWorkspace } from "@/lib/workspace";
+import { getEventAccess } from "@/lib/workspace";
 
 // Planning forms redirect back with ?error=… so the message shows without client-side state
 export function backTo(path: string, error?: string): never {
@@ -30,7 +30,7 @@ export function dateField(value: FormDataEntryValue | null) {
 
 // Owners and admins only; everyone else is sent back to the event
 export async function requireManager(eventId: string) {
-  const ctx = await getWorkspace();
+  const ctx = await getEventAccess(eventId);
   if (!ctx.canManage) redirect(`/dashboard/events/${eventId}`);
   return ctx;
 }

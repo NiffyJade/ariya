@@ -15,6 +15,14 @@ Next.js 16 on Vercel · Supabase (Postgres, Auth) · Flutterwave · n8n (email v
 - Organizer dashboard: guests, payment status, check-in rate, earnings, CSV export (Excel-safe)
 - n8n automation through a signed, retried event outbox
 
+## Team: staff and collaborator invites
+
+- **Team** page (owners and admins): create an invite link, pick a role (owners can invite admins or staff, admins can invite staff only), optionally lock it to one email address. Each link works once, expires in 7 days and can be revoked. Send it by copy or WhatsApp; no email service is needed.
+- The invited person opens `/invite/[token]`, logs in or signs up (then opens the link again after verifying their email) and joins. People in several workspaces get a switcher in the header.
+- **Roles.** Owner: everything, including payouts and the team. Admin: everything except payouts; invites and removes staff. Staff: sees events and guests, ticks off tasks, runs check-in. Staff cannot see payments, credits, message history, budgets, vendors, earnings, the guest CSV or amounts (enforced in the database for payments, credits, messages, budgets and vendors; ticket prices per guest are hidden in the screens but a staff member could still read them through the API).
+- Owners change roles and remove anyone but themselves; admins remove staff; nobody removes the owner. Anyone can leave a workspace they don't own. Removal takes effect immediately.
+- Access to an event is decided by the workspace that owns the event, never by the currently selected workspace; outsiders get "not found" on every event screen.
+
 ## Planning: tasks, budget, vendors
 
 - **Tasks** (Event → Plan): a checklist per event with due date, assignee and optional vendor, plus a starter checklist by event type (wedding, birthday, conference/workshop, church, general) counted back from the event date; steps whose date has passed are due today. Every team member sees tasks and can tick them; only owners and admins add or delete.
@@ -96,7 +104,7 @@ Rules that keep it correct:
 ## Tests
 
 ```
-npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 58 flows
+npm run test:db    # runs all migrations on in-memory Postgres (PGlite) and tests 68 flows
 npm run test:offline  # device-side logic: local lookup, queue, merge, conflicts (no browser)
 npm run test:n8n   # runs the n8n Code node against signed payloads for every event type
 npm run build:n8n  # after editing n8n/src/build-messages.js, embeds it into the workflow JSON

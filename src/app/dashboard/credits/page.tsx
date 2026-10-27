@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { CREDIT_PACKS, EMAIL_CREDITS, SMS_CREDITS_PER_SEGMENT } from "@/lib/config";
 import { formatEventDate, formatNaira } from "@/lib/format";
 import { getWorkspace } from "@/lib/workspace";
@@ -17,6 +18,7 @@ const TOPUP_NOTICES: Record<string, { tone: "ok" | "warn"; text: string }> = {
 export default async function CreditsPage({ searchParams }: { searchParams: Promise<{ topup?: string }> }) {
   const { topup } = await searchParams;
   const { supabase, org, canManage } = await getWorkspace();
+  if (!canManage) redirect("/dashboard");
 
   const [{ data: balance }, { data: ledger }] = await Promise.all([
     supabase.rpc("my_credit_balance", { p_org: org.id }),

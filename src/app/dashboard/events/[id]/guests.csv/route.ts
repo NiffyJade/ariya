@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { findEventAccess } from "@/lib/workspace";
 
 type Row = {
   full_name: string;
@@ -34,6 +35,9 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const access = await findEventAccess(id);
+  if (!access) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!access.canManage) return NextResponse.json({ error: "owners and admins only" }, { status: 403 });
 
   // RLS returns nothing for events outside the caller's workspace
   const { data: event } = await supabase.from("events").select("slug").eq("id", id).single();
