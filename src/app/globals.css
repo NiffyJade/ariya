@@ -464,18 +464,18 @@ html.is-scrolled [data-header] {
   animation: page-in 0.45s ease-out both;
 }
 
-/* FAQ answers glide open where the browser can animate to auto height */
+/* FAQ answers glide open where the browser can animate to auto height. Scoped to .faq: other <details> (like the payment form) must be usable the instant they open. */
 :root {
   interpolate-size: allow-keywords;
 }
-details::details-content {
+details.faq::details-content {
   height: 0;
   overflow: clip;
   transition:
     height 0.4s var(--ease-out-expo),
     content-visibility 0.4s allow-discrete;
 }
-details[open]::details-content {
+details.faq[open]::details-content {
   height: auto;
 }
 

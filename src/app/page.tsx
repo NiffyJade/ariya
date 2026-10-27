@@ -356,7 +356,7 @@ export default async function Home() {
           <h2 className="display mt-4 text-4xl sm:text-5xl">Good to know.</h2>
           <div className="mt-10 divide-y divide-line border-y border-line">
             {FAQ.map((f) => (
-              <details key={f.q} className="group py-5">
+              <details key={f.q} className="faq group py-5">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-lg font-semibold [&::-webkit-details-marker]:hidden">
                   {f.q}
                   <span className="grid size-8 shrink-0 place-items-center rounded-full border border-line text-ink/60 transition duration-300 group-open:rotate-45 group-open:bg-ink group-open:text-paper"><Plus /></span>
