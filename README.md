@@ -23,6 +23,12 @@ Next.js 16 on Vercel · Supabase (Postgres, Auth) · Flutterwave · n8n (email v
 - Owners change roles and remove anyone but themselves; admins remove staff; nobody removes the owner. Anyone can leave a workspace they don't own. Removal takes effect immediately.
 - Access to an event is decided by the workspace that owns the event, never by the currently selected workspace; outsiders get "not found" on every event screen.
 
+## Design and motion
+
+- **Look:** warm luxury editorial. Ivory canvas, deep emerald, champagne gold; Fraunces (display serif) and Instrument Sans, both bundled from npm (`@fontsource-variable/*`, imported in `src/app/layout.tsx`) so there is no third-party font request. Tokens, the shared `field`/`btn-*`/`card` utilities and every keyframe live in `src/app/globals.css`; change the palette there. `h1` is the display serif everywhere.
+- **Motion:** one small client component, `src/components/Motion.tsx` (mounted in the root layout), drives scroll reveals (`.scroll-reveal`, staggered per parent), cursor tilt on the landing collage (`[data-tilt-zone]` + `.tilt`), a cursor-following glow on `.spotlight` cards, and header depth on scroll. `CountUp` animates numbers. The rest is CSS: headline line masks, marquee, gold dust (`Sparkles`), Ken Burns on cover photos, the countdown tick, button glint, page fades (`template.tsx`) and dashboard loading skeletons (`dashboard/loading.tsx`).
+- **Accessibility and safety:** with `prefers-reduced-motion` everything is simply visible (reveals, line masks, the logo arch included). Without JavaScript nothing is hidden: an inline script adds `html.js` before first paint, and reveal styles only apply under it.
+
 ## Couple's page, aso-ebi and cash gifts
 
 - **Couple's page** (Event → Couple's page, wedding events; owners and admins): names, tagline, story, dress code, programme, up to 12 photos with a cover, and optional bank details. It lives at `/w/<event slug>`, shows a RSVP button to the normal event page, has WhatsApp-friendly preview tags, and only appears once you switch it on and the event itself is published. Photos are shrunk to a JPEG of at most 1600px in the browser before upload (server body limit 4 MB), then stored in the public `wedding-photos` bucket.
@@ -118,6 +124,7 @@ npm run test:offline  # device-side logic: local lookup, queue, merge, conflicts
 npm run test:n8n   # runs the n8n Code node against signed payloads for every event type
 npm run build:n8n  # after editing n8n/src/build-messages.js, embeds it into the workflow JSON
 npm run lint && npx tsc --noEmit && npm run build
+npm run test:motion  # the motion layer in a real browser (13 checks): reveals, tilt, spotlight, marquee, count-up, reduced motion. Needs the app running (npm start)
 npm run test:e2e:paid  # money flows against a local fake Flutterwave (69 checks, including the couple's page): start the app with
                        #   FLW_API_BASE=http://localhost:4010 FLW_SECRET_KEY=test-key npm run dev
 npm run test:real-payment  # ONE real Flutterwave TEST-mode payment through the deployed site (sandbox bank transfer); BLOCK_REDIRECT=1 makes only the webhook able to confirm it
