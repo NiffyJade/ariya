@@ -125,7 +125,7 @@ export function Scanner({ deps }: { deps: OfflineDeps }) {
         }}
       >
         <input className="field font-mono uppercase" placeholder="Ticket code, e.g. ARY-7K3P9Q" value={manual} onChange={(e) => setManual(e.target.value)} autoCapitalize="characters" />
-        <button className="btn-primary" disabled={pending}>Check in</button>
+        <button className="btn-primary whitespace-nowrap" disabled={pending}>Check in</button>
       </form>
 
       {pending && <p className="text-center text-sm text-muted">Checking…</p>}

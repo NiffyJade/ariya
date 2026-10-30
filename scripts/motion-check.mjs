@@ -112,6 +112,8 @@ try {
     lines: [...document.querySelectorAll(".line > span")].map((s) => getComputedStyle(s).transform),
     hidden: [...document.querySelectorAll(".scroll-reveal")].filter((e) => getComputedStyle(e).opacity !== "1").length,
   }));
+  const arch = await calm.evaluate(() => getComputedStyle(document.querySelector(".logo-draw")).strokeDashoffset);
+  check("with reduced motion, the logo arch is drawn (not left hidden)", parseFloat(arch) === 0, arch);
   check("with reduced motion, headlines and cards are visible immediately", still.lines.every((t) => t === "none") && still.hidden === 0, JSON.stringify(still));
 
   // couple's page countdown + login shake page loads without errors

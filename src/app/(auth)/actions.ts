@@ -40,7 +40,7 @@ export async function signup(_: AuthState, form: FormData): Promise<AuthState> {
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
@@ -49,6 +49,9 @@ export async function signup(_: AuthState, form: FormData): Promise<AuthState> {
     },
   });
   if (error) return { error: error.message };
+  // For an address that already has an account Supabase reports success but sends nothing and returns no identities.
+  // Say so, rather than leaving the person waiting for an email that will never come.
+  if (data.user && data.user.identities?.length === 0) return { error: "That email already has an account. Log in instead, or use a different email." };
   const fromInvite = String(form.get("next") ?? "").startsWith("/invite/");
   return { message: fromInvite ? "Check your email and verify your account, then open your invite link again to join." : "Check your email for a link to verify your account." };
 }

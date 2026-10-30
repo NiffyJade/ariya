@@ -95,8 +95,8 @@ export default async function TicketPage({
       </article>
 
       <div className="mt-5 grid grid-cols-2 gap-2 print:hidden">
-        <a className="btn-ghost" target="_blank" rel="noopener" href={whatsappShareUrl(`My ticket for ${event.title}: ${ticketUrl}`)}>
-          Send to my WhatsApp
+        <a className="btn-ghost !px-3 !text-sm" target="_blank" rel="noopener" href={whatsappShareUrl(`My ticket for ${event.title}: ${ticketUrl}`)}>
+          Send to WhatsApp
         </a>
         <PrintButton />
       </div>

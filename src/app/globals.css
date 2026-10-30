@@ -210,6 +210,10 @@
   .logo-draw {
     animation: none !important;
   }
+  /* The arch is hidden by its draw-on state, so show it outright when the animation is off */
+  .logo-draw {
+    stroke-dashoffset: 0 !important;
+  }
   .line > span {
     transform: none !important;
   }
