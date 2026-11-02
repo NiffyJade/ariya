@@ -85,8 +85,8 @@ export function EventForm() {
           <p className="text-sm text-muted">Leave the price empty for free RSVPs. Add a row for VIP, table, early bird, etc.</p>
         </div>
         {tickets.map((t) => (
-          <div key={t.key} className="grid grid-cols-[1fr_7rem_6rem_auto] items-end gap-2">
-            <div>
+          <div key={t.key} className="grid grid-cols-[1fr_5.5rem_auto] items-end gap-2 rounded-xl border border-line p-3 sm:grid-cols-[1fr_7rem_6rem_auto] sm:border-0 sm:p-0">
+            <div className="col-span-3 sm:col-span-1">
               <label className="label text-xs">Name</label>
               <input className="field" name="ticketName" value={t.name} onChange={(e) => updateTicket(t.key, { name: e.target.value })} required />
             </div>
@@ -100,7 +100,7 @@ export function EventForm() {
             </div>
             <button
               type="button"
-              className="btn-ghost px-3"
+              className="btn-ghost min-w-11 px-3"
               aria-label="Remove ticket type"
               disabled={tickets.length === 1}
               onClick={() => setTickets((rows) => rows.filter((r) => r.key !== t.key))}
@@ -111,7 +111,7 @@ export function EventForm() {
         ))}
         <button
           type="button"
-          className="text-sm font-semibold text-brand"
+          className="tap text-sm font-semibold text-brand"
           onClick={() => setTickets((rows) => [...rows, { key: Date.now(), name: "", price: "", qty: "" }])}
         >
           + Add ticket type
@@ -144,12 +144,12 @@ export function EventForm() {
         {customQuestions.map((key) => (
           <div key={key} className="flex gap-2">
             <input className="field" name="customQuestion" placeholder="Your question, e.g. Which family are you from?" maxLength={200} />
-            <button type="button" className="btn-ghost px-3" aria-label="Remove question" onClick={() => setCustomQuestions((qs) => qs.filter((k) => k !== key))}>
+            <button type="button" className="btn-ghost min-w-11 px-3" aria-label="Remove question" onClick={() => setCustomQuestions((qs) => qs.filter((k) => k !== key))}>
               ✕
             </button>
           </div>
         ))}
-        <button type="button" className="text-sm font-semibold text-brand" onClick={() => setCustomQuestions((qs) => [...qs, Date.now()])}>
+        <button type="button" className="tap text-sm font-semibold text-brand" onClick={() => setCustomQuestions((qs) => [...qs, Date.now()])}>
           + Add your own question
         </button>
       </section>

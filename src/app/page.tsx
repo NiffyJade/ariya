@@ -36,14 +36,14 @@ export default async function Home() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5 sm:px-8">
           <Logo />
           <nav className="hidden items-center gap-8 text-sm font-medium text-ink/70 md:flex">
-            <a href="#features" className="transition hover:text-ink">Features</a>
-            <a href="#weddings" className="transition hover:text-ink">Weddings</a>
-            <a href="#pricing" className="transition hover:text-ink">Pricing</a>
-            <a href="#faq" className="transition hover:text-ink">FAQ</a>
+            <a href="#features" className="py-2.5 transition hover:text-ink">Features</a>
+            <a href="#weddings" className="py-2.5 transition hover:text-ink">Weddings</a>
+            <a href="#pricing" className="py-2.5 transition hover:text-ink">Pricing</a>
+            <a href="#faq" className="py-2.5 transition hover:text-ink">FAQ</a>
           </nav>
           <div className="flex items-center gap-2 text-sm font-semibold">
-            <Link href="/login" className="rounded-xl px-3 py-2 text-ink/70 transition hover:text-ink">Log in</Link>
-            <Link href="/signup" className="btn-primary !px-4 !py-2">Get started</Link>
+            <Link href="/login" className="rounded-xl px-3 py-2.5 text-ink/70 transition hover:text-ink">Log in</Link>
+            <Link href="/signup" className="btn-primary !px-4 !py-2.5">Get started</Link>
           </div>
         </div>
       </header>
@@ -87,7 +87,8 @@ export default async function Home() {
             </div>
 
             {/* Product collage: sample data, drawn in CSS */}
-            <div data-tilt-zone className="reveal relative mx-auto h-[560px] w-full max-w-[520px]" style={{ "--d": 3 } as React.CSSProperties} aria-hidden="true">
+            <div data-tilt-zone className="reveal relative mx-auto h-[350px] w-full max-w-[520px] min-[400px]:h-[405px] min-[480px]:h-[495px] min-[560px]:h-[560px]" style={{ "--d": 3 } as React.CSSProperties} aria-hidden="true">
+              <div className="absolute left-1/2 top-0 h-[560px] w-[520px] origin-top -translate-x-1/2 scale-[0.62] min-[400px]:scale-[0.72] min-[480px]:scale-[0.88] min-[560px]:scale-100">
               <div className="tilt absolute inset-0">
               <div className="floaty absolute right-0 top-0 w-[268px] rounded-[2.4rem] border-[7px] border-night bg-paper shadow-lift [--r:2deg]" style={{ "--d": 1 } as React.CSSProperties}>
                 <div className="overflow-hidden rounded-[1.85rem]">
@@ -147,11 +148,12 @@ export default async function Home() {
                 <div className="mt-2 h-1.5 w-28 overflow-hidden rounded-full bg-ink/10"><div className="h-full w-[72%] rounded-full bg-brand-bright [animation:fill-x_2.2s_0.4s_var(--ease-out-expo)_both]" /></div>
               </div>
               </div>
+              </div>
             </div>
           </div>
 
           <div className="marquee border-y border-line/80 bg-paper/60 py-4" aria-label="Works with">
-            <ul className="marquee-track text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/45">
+            <ul className="marquee-track text-xs font-semibold uppercase tracking-[0.16em] text-ink/45">
               {[0, 1].flatMap((copy) =>
                 ["Flutterwave payments", "Card, transfer & USSD", "WhatsApp sharing", "Excel & CSV export", "Offline QR scanning", "Aso-ebi & cash gifts", "QR tickets", "Team access"].map((t) => (
                   <li key={`${copy}-${t}`} aria-hidden={copy === 1} className="flex items-center gap-8 pr-8">
@@ -356,8 +358,8 @@ export default async function Home() {
           <h2 className="display mt-4 text-4xl sm:text-5xl">Good to know.</h2>
           <div className="mt-10 divide-y divide-line border-y border-line">
             {FAQ.map((f) => (
-              <details key={f.q} className="faq group py-5">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-lg font-semibold [&::-webkit-details-marker]:hidden">
+              <details key={f.q} className="faq group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-lg font-semibold [&::-webkit-details-marker]:hidden">
                   {f.q}
                   <span className="grid size-8 shrink-0 place-items-center rounded-full border border-line text-ink/60 transition duration-300 group-open:rotate-45 group-open:bg-ink group-open:text-paper"><Plus /></span>
                 </summary>
@@ -384,11 +386,11 @@ export default async function Home() {
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-5 px-5 py-10 text-sm text-ink/55 sm:flex-row sm:px-8">
           <Logo />
-          <nav className="flex gap-6 font-medium">
-            <Link href="/login" className="hover:text-ink">Log in</Link>
-            <Link href="/signup" className="hover:text-ink">Sign up</Link>
-            <a href="#pricing" className="hover:text-ink">Pricing</a>
-            <a href="#faq" className="hover:text-ink">FAQ</a>
+          <nav className="flex flex-wrap justify-center gap-x-2 font-medium">
+            <Link href="/login" className="px-2 py-3 hover:text-ink">Log in</Link>
+            <Link href="/signup" className="px-2 py-3 hover:text-ink">Sign up</Link>
+            <a href="#pricing" className="px-2 py-3 hover:text-ink">Pricing</a>
+            <a href="#faq" className="px-2 py-3 hover:text-ink">FAQ</a>
           </nav>
           <p>Event ops for Nigeria.</p>
         </div>

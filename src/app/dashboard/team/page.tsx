@@ -92,7 +92,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                     </p>
                   </div>
                   {(isOwner || i.role === "staff") && (
-                    <form action={revokeInvite.bind(null, i.id)}><button className="text-xs font-medium text-danger hover:underline">Revoke</button></form>
+                    <form action={revokeInvite.bind(null, i.id)}><button className="tap text-xs font-medium text-danger hover:underline">Revoke</button></form>
                   )}
                 </div>
                 <ShareInvite url={`${env.appUrl()}/invite/${i.token}`} workspace={org.name} role={i.role} />
@@ -125,7 +125,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                 )}
                 {canRemove(m) && (
                   <form action={removeMember.bind(null, m.user_id)}>
-                    <ConfirmButton message={`Remove ${m.full_name} from ${org.name}? They lose access straight away.`} className="text-xs font-medium text-danger hover:underline">Remove</ConfirmButton>
+                    <ConfirmButton message={`Remove ${m.full_name} from ${org.name}? They lose access straight away.`} className="tap text-xs font-medium text-danger hover:underline">Remove</ConfirmButton>
                   </form>
                 )}
               </div>

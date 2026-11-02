@@ -80,9 +80,9 @@ export default async function AsoEbiAdminPage({ params, searchParams }: { params
                   <p className="text-xs text-muted">{sold(o.id)} sold{o.quantity !== null ? ` of ${o.quantity}` : ""}{o.active ? "" : " · hidden from guests"}</p>
                 </div>
                 <div className="flex gap-3 text-sm">
-                  <form action={setOptionActive.bind(null, event.id, o.id, !o.active)}><button className="font-medium text-brand">{o.active ? "Hide" : "Show"}</button></form>
+                  <form action={setOptionActive.bind(null, event.id, o.id, !o.active)}><button className="tap font-medium text-brand">{o.active ? "Hide" : "Show"}</button></form>
                   <form action={deleteOption.bind(null, event.id, o.id)}>
-                    <ConfirmButton message={`Delete "${o.name}"? Past orders stay in your list.`} className="text-danger">Delete</ConfirmButton>
+                    <ConfirmButton message={`Delete "${o.name}"? Past orders stay in your list.`} className="tap text-danger">Delete</ConfirmButton>
                   </form>
                 </div>
               </li>
@@ -108,7 +108,7 @@ export default async function AsoEbiAdminPage({ params, searchParams }: { params
               <li key={o.id} className="card flex flex-wrap items-start justify-between gap-3 p-4">
                 <div className="text-sm">
                   <p className="font-semibold">{o.full_name} <span className="font-normal text-muted">· {o.option_name} × {o.quantity}</span></p>
-                  <p><a className="text-brand" href={`tel:${o.phone}`}>{formatPhone(o.phone)}</a> · <a className="text-muted" href={`mailto:${o.email}`}>{o.email}</a></p>
+                  <p><a className="tap text-brand" href={`tel:${o.phone}`}>{formatPhone(o.phone)}</a> · <a className="tap text-muted" href={`mailto:${o.email}`}>{o.email}</a></p>
                   {o.note && <p className="mt-1 rounded bg-canvas px-2 py-1">{o.note}</p>}
                   <p className="mt-1 text-xs text-muted">Paid {formatNaira(o.amount_kobo)}{o.paid_at ? ` on ${formatEventDate(o.paid_at)}` : ""}</p>
                 </div>

@@ -16,7 +16,7 @@ export function DashNav({ items }: { items: NavItem[] }) {
           key={i.href}
           href={i.href}
           aria-current={active(i.href) ? "page" : undefined}
-          className={`whitespace-nowrap rounded-full px-3.5 py-1.5 transition ${active(i.href) ? "bg-ink text-paper shadow-sm" : "text-ink/60 hover:bg-ink/5 hover:text-ink"}`}
+          className={`whitespace-nowrap rounded-full px-3.5 py-2.5 transition pointer-fine:md:py-1.5 ${active(i.href) ? "bg-ink text-paper shadow-sm" : "text-ink/60 hover:bg-ink/5 hover:text-ink"}`}
         >
           {i.label}
         </Link>

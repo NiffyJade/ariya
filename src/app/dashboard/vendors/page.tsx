@@ -68,15 +68,15 @@ export default async function VendorsPage({ searchParams }: { searchParams: Prom
                   <div className="min-w-0">
                     <p className="font-semibold">{v.name} <span className="font-normal text-muted">· {v.category}</span></p>
                     <p className="text-muted">
-                      {v.phone && <a className="hover:text-brand" href={`tel:${v.phone}`}>{v.phone}</a>}
+                      {v.phone && <a className="tap hover:text-brand" href={`tel:${v.phone}`}>{v.phone}</a>}
                       {v.phone && v.email && " · "}
-                      {v.email && <a className="hover:text-brand" href={`mailto:${v.email}`}>{v.email}</a>}
+                      {v.email && <a className="tap hover:text-brand" href={`mailto:${v.email}`}>{v.email}</a>}
                     </p>
                     {v.notes && <p className="text-muted">{v.notes}</p>}
                     <p className="mt-1 text-xs text-muted">Used on {costs} cost{costs === 1 ? "" : "s"} and {tasks} task{tasks === 1 ? "" : "s"}</p>
                   </div>
                   <form action={deleteVendor.bind(null, v.id)}>
-                    <button className="shrink-0 text-sm font-medium text-danger hover:underline">Remove</button>
+                    <button className="tap shrink-0 text-sm font-medium text-danger hover:underline">Remove</button>
                   </form>
                 </li>
               );

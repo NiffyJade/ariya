@@ -81,11 +81,11 @@ export default async function TicketPage({
             <p className="text-sm text-muted">Show this at the gate. The code works if your phone can&apos;t scan.</p>
             <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-dashed border-ink/15 pt-5 text-left text-sm">
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Guest</dt>
+                <dt className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Guest</dt>
                 <dd className="mt-0.5 font-semibold">{reg.full_name}</dd>
               </div>
               <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Paid</dt>
+                <dt className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Paid</dt>
                 <dd className="mt-0.5 font-semibold">{reg.amount_kobo ? formatNaira(reg.amount_kobo) : "Free"}</dd>
               </div>
             </dl>

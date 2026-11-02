@@ -15,7 +15,7 @@ export function LogoMark({ size = 28 }: { size?: number }) {
 
 export function Logo({ href = "/", tone = "dark" }: { href?: string; tone?: "dark" | "light" }) {
   return (
-    <Link href={href} className={`inline-flex items-center gap-2.5 ${tone === "light" ? "text-paper" : "text-ink"}`} aria-label={`${APP_NAME} home`}>
+    <Link href={href} className={`inline-flex min-h-10 items-center gap-2.5 ${tone === "light" ? "text-paper" : "text-ink"}`} aria-label={`${APP_NAME} home`}>
       <LogoMark />
       <span className="display text-[22px] font-semibold leading-none tracking-[-0.03em]">{APP_NAME.toLowerCase()}</span>
     </Link>

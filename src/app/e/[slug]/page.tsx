@@ -106,7 +106,7 @@ export default async function PublicEventPage({
           <div className="mt-14 flex flex-wrap items-end gap-x-10 gap-y-6 sm:mt-20">
             <div className="reveal grid size-20 shrink-0 place-items-center rounded-2xl border border-champagne/30 bg-paper/5 text-center leading-none backdrop-blur sm:size-24">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-champagne">{part(event.starts_at, { month: "short" })}</p>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-champagne">{part(event.starts_at, { month: "short" })}</p>
                 <p className="display mt-1.5 text-4xl sm:text-5xl">{part(event.starts_at, { day: "numeric" })}</p>
               </div>
             </div>
@@ -126,14 +126,14 @@ export default async function PublicEventPage({
             <div className="card p-5">
               <dt className="eyebrow">When</dt>
               <dd className="mt-2 font-semibold">{formatEventDate(event.starts_at)}</dd>
-              <dd><a className="mt-1 inline-block text-sm font-semibold text-brand hover:underline" href={gcal.toString()} target="_blank" rel="noopener">Add to calendar</a></dd>
+              <dd><a className="tap mt-1 inline-block text-sm font-semibold text-brand hover:underline" href={gcal.toString()} target="_blank" rel="noopener">Add to calendar</a></dd>
             </div>
             {(event.venue_name || event.city) && (
               <div className="card p-5">
                 <dt className="eyebrow">Where</dt>
                 <dd className="mt-2 font-semibold">{[event.venue_name, event.city].filter(Boolean).join(", ")}</dd>
                 {event.venue_address && <dd className="text-muted">{event.venue_address}</dd>}
-                <dd><a className="mt-1 inline-block text-sm font-semibold text-brand hover:underline" href={mapsUrl} target="_blank" rel="noopener">Open in Maps</a></dd>
+                <dd><a className="tap mt-1 inline-block text-sm font-semibold text-brand hover:underline" href={mapsUrl} target="_blank" rel="noopener">Open in Maps</a></dd>
               </div>
             )}
           </dl>

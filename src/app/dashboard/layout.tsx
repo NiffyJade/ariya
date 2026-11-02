@@ -24,7 +24,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <div className="order-2 ml-auto flex items-center gap-2 text-sm md:order-none">
             {workspaces.length > 1 ? (
               <details className="relative">
-                <summary className="flex max-w-52 cursor-pointer list-none items-center gap-1.5 truncate rounded-full border border-line bg-paper px-3.5 py-1.5 font-semibold text-ink/75 transition hover:border-ink/25 [&::-webkit-details-marker]:hidden" title={user.email}>
+                <summary className="flex max-w-52 cursor-pointer list-none items-center gap-1.5 truncate rounded-full border border-line bg-paper px-3.5 py-2.5 font-semibold text-ink/75 transition pointer-fine:md:py-1.5 hover:border-ink/25 [&::-webkit-details-marker]:hidden" title={user.email}>
                   <span className="truncate">{org.name}</span> <span className="text-[10px]">▾</span>
                 </summary>
                 <ul className="absolute right-0 z-10 mt-2 w-64 rounded-2xl border border-line bg-paper p-1.5 shadow-lift" aria-label="Switch workspace">
@@ -45,12 +45,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
             )}
             <span className="grid size-8 place-items-center rounded-full bg-brand text-[13px] font-bold text-white" aria-hidden="true" title={user.email}>{initial}</span>
             <form action={signout}>
-              <button className="rounded-full px-3 py-1.5 font-semibold text-ink/60 transition hover:bg-ink/5 hover:text-ink">Log out</button>
+              <button className="rounded-full px-3 py-2.5 font-semibold text-ink/60 pointer-fine:md:py-1.5 transition hover:bg-ink/5 hover:text-ink">Log out</button>
             </form>
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">{children}</main>
     </div>
   );
 }

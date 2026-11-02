@@ -64,8 +64,8 @@ export default async function GiftsAdminPage({ params }: { params: Promise<{ id:
                   <div>
                     <p className="font-semibold">{g.giver_name}{g.anonymous && <span className="ml-2 rounded bg-canvas px-1.5 py-0.5 text-xs font-medium text-muted">name hidden on page</span>}</p>
                     <p className="text-muted">
-                      {g.phone ? <><a className="text-brand" href={`tel:${g.phone}`}>{formatPhone(g.phone)}</a> · </> : null}
-                      <a href={`mailto:${g.email}`}>{g.email}</a>
+                      {g.phone ? <><a className="tap text-brand" href={`tel:${g.phone}`}>{formatPhone(g.phone)}</a> · </> : null}
+                      <a className="tap" href={`mailto:${g.email}`}>{g.email}</a>
                     </p>
                   </div>
                   <div className="text-right">

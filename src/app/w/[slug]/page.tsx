@@ -61,7 +61,7 @@ export default async function WeddingPage({ params, searchParams }: { params: Pr
         <header className="reveal mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-5 sm:px-8">
           <Logo tone="light" />
           {!ended && (
-            <Link href={`/e/${event.slug}`} className="rounded-full border border-paper/30 px-4 py-1.5 text-sm font-semibold backdrop-blur transition hover:bg-paper/10">RSVP</Link>
+            <Link href={`/e/${event.slug}`} className="rounded-full border border-paper/30 px-4 py-2.5 text-sm font-semibold backdrop-blur transition hover:bg-paper/10">RSVP</Link>
           )}
         </header>
 

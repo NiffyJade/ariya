@@ -27,6 +27,7 @@ Next.js 16 on Vercel · Supabase (Postgres, Auth) · Flutterwave · n8n (email v
 
 - **Look:** warm luxury editorial. Ivory canvas, deep emerald, champagne gold; Fraunces (display serif) and Instrument Sans, both bundled from npm (`@fontsource-variable/*`, imported in `src/app/layout.tsx`) so there is no third-party font request. Tokens, the shared `field`/`btn-*`/`card` utilities and every keyframe live in `src/app/globals.css`; change the palette there. `h1` is the display serif everywhere.
 - **Motion:** one small client component, `src/components/Motion.tsx` (mounted in the root layout), drives scroll reveals (`.scroll-reveal`, staggered per parent), cursor tilt on the landing collage (`[data-tilt-zone]` + `.tilt`), a cursor-following glow on `.spotlight` cards, and header depth on scroll. `CountUp` animates numbers. The rest is CSS: headline line masks, marquee, gold dust (`Sparkles`), Ken Burns on cover photos, the countdown tick, button glint, page fades (`template.tsx`) and dashboard loading skeletons (`dashboard/loading.tsx`).
+- **Mobile:** every screen is checked at 360, 390 and 768px (`npm run test:mobile`). Rules: fields are 16px on touch screens (no iOS zoom), tap targets are at least 40px (the `tap` utility enlarges small links and text buttons without moving anything), lists of cards use `grid-cols-1` so a long title can't widen the page, and the guest list is stacked rows on phones (a table from `md` up).
 - **Accessibility and safety:** with `prefers-reduced-motion` everything is simply visible (reveals, line masks, the logo arch included). Without JavaScript nothing is hidden: an inline script adds `html.js` before first paint, and reveal styles only apply under it.
 
 ## Couple's page, aso-ebi and cash gifts
@@ -125,6 +126,7 @@ npm run test:n8n   # runs the n8n Code node against signed payloads for every ev
 npm run build:n8n  # after editing n8n/src/build-messages.js, embeds it into the workflow JSON
 npm run lint && npx tsc --noEmit && npm run build
 npm run test:motion  # the motion layer in a real browser (13 checks): reveals, tilt, spotlight, marquee, count-up, reduced motion. Needs the app running (npm start)
+npm run test:mobile  # 25 screens at 360, 390 and 768px with seeded data: overflow, tap targets, input sizes, tiny text. Needs the app running (npm start)
 npm run test:e2e:paid  # money flows against a local fake Flutterwave (69 checks, including the couple's page): start the app with
                        #   FLW_API_BASE=http://localhost:4010 FLW_SECRET_KEY=test-key npm run dev
 npm run test:real-payment  # ONE real Flutterwave TEST-mode payment through the deployed site (sandbox bank transfer); BLOCK_REDIRECT=1 makes only the webhook able to confirm it

@@ -90,11 +90,11 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
             </p>
           )}
           <dl className="grid grid-cols-2 gap-3 text-sm">
-            <div><dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">From</dt><dd className="font-semibold">{r.name}</dd></div>
-            <div><dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{paid ? "Paid" : "Amount"}</dt><dd className="font-semibold">{formatNaira(r.amountKobo)}</dd></div>
-            <div className="col-span-2"><dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">For</dt><dd className="font-semibold">{r.title}</dd></div>
-            {r.detail && <div className="col-span-2"><dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{r.kind === "gift" ? "Your message" : "Notes"}</dt><dd className="whitespace-pre-line">{r.detail}</dd></div>}
-            {r.paidAt && <div className="col-span-2"><dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Paid on</dt><dd>{formatEventDate(r.paidAt)}</dd></div>}
+            <div><dt className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">From</dt><dd className="font-semibold">{r.name}</dd></div>
+            <div><dt className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">{paid ? "Paid" : "Amount"}</dt><dd className="font-semibold">{formatNaira(r.amountKobo)}</dd></div>
+            <div className="col-span-2"><dt className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">For</dt><dd className="font-semibold">{r.title}</dd></div>
+            {r.detail && <div className="col-span-2"><dt className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">{r.kind === "gift" ? "Your message" : "Notes"}</dt><dd className="whitespace-pre-line">{r.detail}</dd></div>}
+            {r.paidAt && <div className="col-span-2"><dt className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Paid on</dt><dd>{formatEventDate(r.paidAt)}</dd></div>}
           </dl>
           {r.kind === "aso_ebi" && paid && (
             <p className="mt-4 rounded-md bg-canvas p-3 text-sm">

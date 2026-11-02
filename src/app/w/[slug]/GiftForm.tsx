@@ -36,7 +36,7 @@ export function GiftForm({ eventId, feeMode, couple }: { eventId: string; feeMod
             <button
               key={k}
               type="button"
-              className={`rounded-full border px-3 py-1 text-sm font-medium ${kobo === k ? "border-brand bg-brand-soft text-brand-dark" : "border-line bg-white"}`}
+              className={`rounded-full border px-3.5 py-2.5 text-sm font-medium ${kobo === k ? "border-brand bg-brand-soft text-brand-dark" : "border-line bg-white"}`}
               onClick={() => setAmount(String(k / 100))}
             >
               {formatNaira(k)}

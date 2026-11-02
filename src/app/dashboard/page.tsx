@@ -76,8 +76,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             ["Upcoming", upcoming],
             ["Confirmed guests", guests],
           ].map(([label, value]) => (
-            <div key={label} className="card px-5 py-4">
-              <dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{label}</dt>
+            <div key={label} className="card px-3 py-4 sm:px-5">
+              <dt className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">{label}</dt>
               <dd className="display mt-1 text-3xl"><CountUp value={Number(value)} /></dd>
             </div>
           ))}
@@ -99,7 +99,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
         </div>
       ) : (
-        <ul className="grid gap-3">
+        <ul className="grid grid-cols-1 gap-3">
           {events.map((e, i) => {
             const pct = e.capacity ? Math.min(100, Math.round((counts[i] / e.capacity) * 100)) : null;
             return (
@@ -107,19 +107,27 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <Link href={`/dashboard/events/${e.id}`} className="card group flex items-center gap-5 p-4 pr-5 transition duration-300 hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-lift">
                   <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-ivory text-center leading-none ring-1 ring-line">
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-gold">{part(e.starts_at, { month: "short" })}</p>
+                      <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gold">{part(e.starts_at, { month: "short" })}</p>
                       <p className="display mt-1 text-2xl">{part(e.starts_at, { day: "numeric" })}</p>
                     </div>
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-lg font-semibold tracking-tight">{e.title}</p>
+                    <p className="line-clamp-2 text-lg font-semibold leading-snug tracking-tight sm:line-clamp-1">{e.title}</p>
                     <p className="truncate text-sm text-muted">
                       {EVENT_KINDS.find((k) => k.value === e.kind)?.label} · {formatEventDate(e.starts_at)}
                       {e.city && ` · ${e.city}`}
                     </p>
+                    {/* On a phone the status and guest count sit under the title, so the title gets the full width */}
+                    <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:hidden">
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ${STATUS_STYLES[e.status as keyof typeof STATUS_STYLES]}`}>{e.status}</span>
+                      <span className="text-muted">
+                        {counts[i]}
+                        {e.capacity ? ` / ${e.capacity}` : ""} guests
+                      </span>
+                    </p>
                     {pct !== null && <div className="mt-2.5 h-1 max-w-56 overflow-hidden rounded-full bg-ink/10"><div className="h-full rounded-full bg-gradient-to-r from-brand to-brand-bright" style={{ width: `${pct}%` }} /></div>}
                   </div>
-                  <div className="flex shrink-0 flex-col items-end gap-2 text-sm">
+                  <div className="hidden shrink-0 flex-col items-end gap-2 text-sm sm:flex">
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ${STATUS_STYLES[e.status as keyof typeof STATUS_STYLES]}`}>{e.status}</span>
                     <span className="text-muted">
                       {counts[i]}

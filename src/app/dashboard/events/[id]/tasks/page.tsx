@@ -110,7 +110,7 @@ function TaskList({ title, tasks, eventId, today, canManage }: { title: string; 
             <li key={t.id} className="flex items-start gap-3 p-4 text-sm">
               <form action={setTaskStatus.bind(null, eventId, t.id, t.status === "done" ? "todo" : "done")}>
                 <button
-                  className={`mt-0.5 flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold ${t.status === "done" ? "border-brand bg-brand text-white" : "border-line bg-white text-transparent hover:border-brand"}`}
+                  className={`tap mt-0.5 flex h-7 w-7 items-center justify-center rounded-md border text-xs font-bold ${t.status === "done" ? "border-brand bg-brand text-white" : "border-line bg-white text-transparent hover:border-brand"}`}
                   aria-label={t.status === "done" ? `Reopen: ${t.title}` : `Mark done: ${t.title}`}
                 >
                   ✓
@@ -127,10 +127,10 @@ function TaskList({ title, tasks, eventId, today, canManage }: { title: string; 
               </div>
               <div className="flex shrink-0 gap-3">
                 {t.status === "todo" && (
-                  <form action={setTaskStatus.bind(null, eventId, t.id, "doing")}><button className="text-xs font-medium text-muted hover:text-ink">Start</button></form>
+                  <form action={setTaskStatus.bind(null, eventId, t.id, "doing")}><button className="tap text-xs font-medium text-muted hover:text-ink">Start</button></form>
                 )}
                 {canManage && (
-                  <form action={deleteTask.bind(null, eventId, t.id)}><button className="text-xs font-medium text-danger hover:underline">Remove</button></form>
+                  <form action={deleteTask.bind(null, eventId, t.id)}><button className="tap text-xs font-medium text-danger hover:underline">Remove</button></form>
                 )}
               </div>
             </li>

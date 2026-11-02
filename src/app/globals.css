@@ -101,7 +101,7 @@
 
 /* ---------- Type helpers ---------- */
 @utility eyebrow {
-  @apply text-[11px] font-semibold uppercase tracking-[0.22em] text-brand;
+  @apply text-xs font-semibold uppercase tracking-[0.22em] text-brand;
 }
 @utility display {
   font-family: var(--font-display);
@@ -115,6 +115,15 @@
   font-style: italic;
   font-weight: 400;
   letter-spacing: -0.02em;
+}
+@utility tap {
+  /* A thumb-sized hit area for small links and text buttons, without moving anything around them */
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem -0.5rem;
+  }
 }
 @utility hairline {
   background: linear-gradient(90deg, transparent, var(--color-champagne), transparent);
@@ -494,5 +503,26 @@ details.faq[open]::details-content {
 @media print {
   body::before {
     display: none;
+  }
+}
+
+/* ---------- Touch screens ---------- */
+@media (max-width: 767px), (pointer: coarse) {
+  /* iOS Safari zooms the whole page when a field under 16px takes focus */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+  }
+  /* A checkbox or radio row is tapped as a whole */
+  label:has(> input[type="checkbox"]),
+  label:has(> input[type="radio"]) {
+    min-height: 2.75rem;
   }
 }

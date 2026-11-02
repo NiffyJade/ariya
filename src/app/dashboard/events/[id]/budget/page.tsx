@@ -153,7 +153,7 @@ function CostCard({ item: i, eventId, committed, paid }: { item: Item; eventId: 
               <span>
                 <strong>{formatNaira(p.amount_kobo)}</strong> <span className="text-muted">· {formatDay(p.paid_on, true)}{p.note ? ` · ${p.note}` : ""}</span>
               </span>
-              <form action={deletePayment.bind(null, eventId, p.id)}><button className="text-xs font-medium text-danger hover:underline">Remove</button></form>
+              <form action={deletePayment.bind(null, eventId, p.id)}><button className="tap text-xs font-medium text-danger hover:underline">Remove</button></form>
             </li>
           ))}
         </ul>

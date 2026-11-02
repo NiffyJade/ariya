@@ -74,7 +74,7 @@ export default async function GateLinksPage({ params }: { params: Promise<{ id: 
                       <CopyLink url={url} eventTitle={event.title} label={l.label} />
                       <div className="text-right">
                         <form action={revokeGateLink.bind(null, event.id, l.id)}>
-                          <button className="text-sm font-medium text-danger hover:underline">Turn off</button>
+                          <button className="tap text-sm font-medium text-danger hover:underline">Turn off</button>
                         </form>
                       </div>
                     </>

@@ -35,7 +35,7 @@ export function CopyLink({ url, eventTitle, label }: { url: string; eventTitle: 
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          className="btn-ghost px-3 py-1.5 text-sm"
+          className="btn-ghost px-3 py-2.5 text-sm pointer-fine:sm:py-1.5"
           onClick={async () => {
             await navigator.clipboard.writeText(url);
             setCopied(true);
@@ -44,7 +44,7 @@ export function CopyLink({ url, eventTitle, label }: { url: string; eventTitle: 
         >
           {copied ? "Copied" : "Copy link"}
         </button>
-        <a className="btn-ghost px-3 py-1.5 text-sm" target="_blank" rel="noopener" href={whatsappShareUrl(`${label} check-in for ${eventTitle}. Open this link and scan guests' tickets: ${url}`)}>
+        <a className="btn-ghost px-3 py-2.5 text-sm pointer-fine:sm:py-1.5" target="_blank" rel="noopener" href={whatsappShareUrl(`${label} check-in for ${eventTitle}. Open this link and scan guests' tickets: ${url}`)}>
           Send on WhatsApp
         </a>
       </div>

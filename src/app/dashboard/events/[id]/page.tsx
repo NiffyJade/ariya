@@ -57,7 +57,7 @@ export default async function EventPage({
 
   return (
     <>
-      <Link href="/dashboard" className="text-sm text-muted hover:text-ink">← Your events</Link>
+      <Link href="/dashboard" className="tap text-sm text-muted hover:text-ink">← Your events</Link>
       {created && (
         <p className="mt-3 rounded-xl bg-brand-soft p-3 text-sm font-medium text-brand-dark">
           Event created. {event.status === "published" ? "Share the link below to start taking RSVPs." : "Publish it when you're ready."}
@@ -115,7 +115,29 @@ export default async function EventPage({
         {!guests.length ? (
           <p className="p-8 text-center text-sm text-muted">No registrations yet. Share your link on WhatsApp to get started.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Phones: one stacked row per guest, so nothing is cut off at the edge of the screen */}
+          <ul className="divide-y divide-line md:hidden">
+            {guests.map((g) => (
+              <li key={g.id} className="px-4 py-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="min-w-0 break-words font-medium">{g.full_name}</p>
+                  <GuestStatus status={g.status} checkedInAt={g.tickets?.checked_in_at} />
+                </div>
+                <a className="tap mt-0.5 inline-block text-sm text-muted hover:text-brand" href={`tel:${g.phone}`}>{formatPhone(g.phone)}</a>
+                {g.email && <p className="break-all text-sm text-muted">{g.email}</p>}
+                <p className="mt-1.5 text-sm">
+                  {g.ticket_types?.name}
+                  {g.tickets && <span className="ml-2 font-mono text-xs text-muted">{g.tickets.code}</span>}
+                  {canManage && g.amount_kobo > 0 && <span className="ml-2 text-muted">{formatNaira(g.amount_kobo)}</span>}
+                </p>
+                {Object.entries(g.answers ?? {}).map(([q, a]) => (
+                  <p key={q} className="mt-0.5 text-sm text-muted"><span className="text-ink">{a}</span> <span className="text-xs">— {q}</span></p>
+                ))}
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-160 text-left text-sm">
               <thead className="bg-canvas text-xs uppercase tracking-wide text-muted">
                 <tr>
@@ -130,7 +152,7 @@ export default async function EventPage({
                   <tr key={g.id} className="align-top">
                     <td className="px-4 py-3">
                       <p className="font-medium">{g.full_name}</p>
-                      <a className="text-muted hover:text-brand" href={`tel:${g.phone}`}>{formatPhone(g.phone)}</a>
+                      <a className="tap text-muted hover:text-brand" href={`tel:${g.phone}`}>{formatPhone(g.phone)}</a>
                       {g.email && <p className="text-muted">{g.email}</p>}
                     </td>
                     <td className="px-4 py-3">
@@ -144,25 +166,20 @@ export default async function EventPage({
                       ))}
                     </td>
                     <td className="px-4 py-3">
-                      {g.status === "pending" ? (
-                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">Payment pending</span>
-                      ) : g.tickets?.checked_in_at ? (
-                        <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-white">Checked in</span>
-                      ) : (
-                        <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-dark">Confirmed</span>
-                      )}
+                      <GuestStatus status={g.status} checkedInAt={g.tickets?.checked_in_at} />
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
 
       {canManage && event.status !== "cancelled" && (
         <form action={bind("cancelled")} className="mt-8 text-right">
-          <button className="text-sm font-medium text-danger hover:underline">Cancel this event</button>
+          <button className="tap text-sm font-medium text-danger hover:underline">Cancel this event</button>
         </form>
       )}
     </>
@@ -172,9 +189,15 @@ export default async function EventPage({
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="card p-4">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{label}</p>
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">{label}</p>
       <p className="display mt-1 text-3xl">{value}</p>
       {hint && <p className="text-xs text-muted">{hint}</p>}
     </div>
   );
+}
+
+function GuestStatus({ status, checkedInAt }: { status: string; checkedInAt?: string | null }) {
+  if (status === "pending") return <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">Payment pending</span>;
+  if (checkedInAt) return <span className="shrink-0 rounded-full bg-brand px-2 py-0.5 text-xs font-semibold text-white">Checked in</span>;
+  return <span className="shrink-0 rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-dark">Confirmed</span>;
 }

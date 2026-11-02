@@ -48,7 +48,7 @@ export default async function WeddingAdminPage({ params, searchParams }: { param
         <section className="card mb-6 p-4">
           <h2 className="mb-2 font-semibold">Your page is live</h2>
           <ShareBox url={publicUrl} title={page?.couple_names || event.title} />
-          <a href={publicUrl} target="_blank" rel="noopener" className="mt-2 inline-block text-sm font-medium text-brand">Open the page</a>
+          <a href={publicUrl} target="_blank" rel="noopener" className="tap mt-2 inline-block text-sm font-medium text-brand">Open the page</a>
         </section>
       )}
 
@@ -95,7 +95,7 @@ export default async function WeddingAdminPage({ params, searchParams }: { param
                   <span className="font-medium">{s.title}</span>
                   <span className="block text-muted">{formatEventDate(s.starts_at)}{s.place ? ` · ${s.place}` : ""}</span>
                 </span>
-                <form action={deleteScheduleItem.bind(null, event.id, s.id)}><button className="text-sm text-danger" aria-label={`Remove ${s.title}`}>Remove</button></form>
+                <form action={deleteScheduleItem.bind(null, event.id, s.id)}><button className="tap text-sm text-danger" aria-label={`Remove ${s.title}`}>Remove</button></form>
               </li>
             ))}
           </ul>
@@ -128,9 +128,9 @@ export default async function WeddingAdminPage({ params, searchParams }: { param
                   {page?.cover_path === p.path ? (
                     <span className="font-semibold text-brand">Cover</span>
                   ) : (
-                    <form action={setCover.bind(null, event.id, p.id)}><button className="font-medium text-brand">Make cover</button></form>
+                    <form action={setCover.bind(null, event.id, p.id)}><button className="tap font-medium text-brand">Make cover</button></form>
                   )}
-                  <form action={deletePhoto.bind(null, event.id, p.id)}><button className="text-danger" aria-label="Remove photo">Remove</button></form>
+                  <form action={deletePhoto.bind(null, event.id, p.id)}><button className="tap text-danger" aria-label="Remove photo">Remove</button></form>
                 </div>
               </li>
             ))}

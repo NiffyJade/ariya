@@ -6,5 +6,5 @@ export default defineConfig([
   ...nextVitals,
   ...nextTs,
   // n8n/src runs inside an n8n Code node (top-level return, $env globals)
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "n8n/src/**"]),
+  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "n8n/src/**", "brag-output/**"]),
 ]);
