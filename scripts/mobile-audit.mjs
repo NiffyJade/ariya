@@ -138,7 +138,7 @@ try {
   await org.goto(`${APP}/login`, { waitUntil: "networkidle2" });
   await org.type("#email", email);
   await org.type("#password", password);
-  await Promise.all([org.waitForFunction(() => location.pathname === "/dashboard", { timeout: 60000 }), org.click("button[type=submit]")]);
+  await Promise.all([org.waitForFunction(() => location.pathname === "/dashboard", { timeout: 60000 }), org.click("form:has(#password) button[type=submit]")]);
   await org.waitForFunction(() => document.body.innerText.includes("Your events"), { timeout: 30000 });
   console.log("logged in on a phone");
 

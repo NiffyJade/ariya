@@ -181,7 +181,7 @@ try {
   await orgPage.goto(`${APP}/login`, { waitUntil: "networkidle2" });
   await orgPage.type("#email", email);
   await orgPage.type("#password", password);
-  await Promise.all([orgPage.waitForFunction(() => location.pathname === "/dashboard", { timeout: 60000 }), orgPage.click("button[type=submit]")]);
+  await Promise.all([orgPage.waitForFunction(() => location.pathname === "/dashboard", { timeout: 60000 }), orgPage.click("form:has(#password) button[type=submit]")]);
 
   // Confirmed paid guests so far: Chinedu, Bisi (webhook), Carl (resume) = 3 x ₦5,000 net
   await orgPage.goto(`${APP}/dashboard/events/${eventId}`, { waitUntil: "networkidle2" });

@@ -78,7 +78,7 @@ try {
 
   await org.type("#email", email);
   await org.type("#password", password);
-  await Promise.all([org.waitForFunction(() => location.pathname === "/dashboard", { timeout: 60000 }), org.click("button[type=submit]")]);
+  await Promise.all([org.waitForFunction(() => location.pathname === "/dashboard", { timeout: 60000 }), org.click("form:has(#password) button[type=submit]")]);
   step("organizer logs in", true);
   await org.waitForFunction(() => document.body.innerText.includes("Your events"), { timeout: 30000 });
   const dash = await text(org);
@@ -424,7 +424,7 @@ try {
   const logIn = async (page, mail) => {
     await page.type("#email", mail);
     await page.type("#password", password);
-    await page.evaluate(() => document.querySelector("button[type=submit]").click());
+    await page.evaluate(() => document.querySelector("form:has(#password) button[type=submit]").click());
   };
 
   await org.goto(`${APP}/dashboard/team`, { waitUntil: "networkidle2" });
