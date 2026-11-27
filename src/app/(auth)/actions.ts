@@ -1,7 +1,9 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { AUTH_NEXT_COOKIE, safeNext } from "@/lib/auth-redirect";
 import { env } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -11,11 +13,6 @@ const credentials = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address."),
   password: z.string().min(8, "Password must be at least 8 characters."),
 });
-
-function safeNext(next: FormDataEntryValue | null) {
-  const value = typeof next === "string" ? next : "";
-  return value.startsWith("/") && !value.startsWith("//") ? value : "/dashboard";
-}
 
 export async function login(_: AuthState, form: FormData): Promise<AuthState> {
   const parsed = credentials.safeParse({ email: form.get("email"), password: form.get("password") });
@@ -54,6 +51,27 @@ export async function signup(_: AuthState, form: FormData): Promise<AuthState> {
   if (data.user && data.user.identities?.length === 0) return { error: "That email already has an account. Log in instead, or use a different email." };
   const fromInvite = String(form.get("next") ?? "").startsWith("/invite/");
   return { message: fromInvite ? "Check your email and verify your account, then open your invite link again to join." : "Check your email for a link to verify your account." };
+}
+
+// One button for both login and signup: Google signs in an existing account, or creates one on first use.
+// The profile trigger reads full_name, which Supabase fills from the Google profile.
+export async function continueWithGoogle(form: FormData) {
+  const next = safeNext(form.get("next"));
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: `${env.appUrl()}/auth/callback` },
+  });
+  if (error || !data.url) redirect(`/login?error=google${next === "/dashboard" ? "" : `&next=${encodeURIComponent(next)}`}`);
+
+  (await cookies()).set(AUTH_NEXT_COOKIE, next, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 10,
+  });
+  redirect(data.url);
 }
 
 export async function signout() {
