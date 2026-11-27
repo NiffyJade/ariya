@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { env } from "@/lib/env";
-import { formatEventDate, formatNaira, formatPhone } from "@/lib/format";
+import { formatEventDate, formatNaira, formatPhone, isLongTitle } from "@/lib/format";
 import { getEventAccess } from "@/lib/workspace";
 import { setEventStatus } from "./actions";
 import { ShareBox } from "./ShareBox";
@@ -66,15 +66,16 @@ export default async function EventPage({
 
       <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="text-3xl sm:text-4xl">{event.title}</h1>
+          <h1 className={`text-balance ${isLongTitle(event.title) ? "text-[1.7rem] leading-tight sm:text-4xl" : "text-3xl sm:text-4xl"}`}>{event.title}</h1>
           <p className="text-sm text-muted">
             {formatEventDate(event.starts_at)}
             {event.venue_name && ` · ${event.venue_name}`}
             {event.city && `, ${event.city}`}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 text-sm [&_.btn-ghost]:!px-4 [&_.btn-ghost]:!py-2.5 [&_.btn-ghost]:!text-sm [&_.btn-primary]:!px-4 [&_.btn-primary]:!py-2.5 [&_.btn-primary]:!text-sm">
-          <Link href={`/dashboard/events/${event.id}/checkin`} className="btn-primary">Check-in</Link>
+        {/* Phones: check-in across the full width, everything else in an even two-column grid */}
+        <div className="grid shrink-0 grid-cols-2 gap-2 text-sm sm:flex sm:max-w-md sm:flex-wrap sm:justify-end [&_.btn-ghost]:!px-4 [&_.btn-ghost]:!py-2.5 [&_.btn-ghost]:!text-sm [&_.btn-primary]:!px-4 [&_.btn-primary]:!py-2.5 [&_.btn-primary]:!text-sm [&_form_button]:w-full">
+          <Link href={`/dashboard/events/${event.id}/checkin`} className="btn-primary col-span-2 !py-3 sm:!py-2.5">Check-in</Link>
           <Link href={`/dashboard/events/${event.id}/messages`} className="btn-ghost">Messages</Link>
           {canManage && <Link href={`/dashboard/events/${event.id}/gate`} className="btn-ghost">Gate links</Link>}
           <Link href={`/dashboard/events/${event.id}/tasks`} className="btn-ghost">Plan</Link>

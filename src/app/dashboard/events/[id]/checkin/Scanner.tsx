@@ -124,7 +124,7 @@ export function Scanner({ deps }: { deps: OfflineDeps }) {
           setManual("");
         }}
       >
-        <input className="field font-mono uppercase" placeholder="Ticket code, e.g. ARY-7K3P9Q" value={manual} onChange={(e) => setManual(e.target.value)} autoCapitalize="characters" />
+        <input className="field min-w-0 font-mono uppercase placeholder:font-sans placeholder:normal-case" aria-label="Ticket code" placeholder="Ticket code, e.g. ARY-7K3P9Q" value={manual} onChange={(e) => setManual(e.target.value)} autoCapitalize="characters" />
         <button className="btn-primary whitespace-nowrap" disabled={pending}>Check in</button>
       </form>
 

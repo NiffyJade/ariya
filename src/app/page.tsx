@@ -212,7 +212,7 @@ export default async function Home() {
                 <div className="flex justify-between"><dt className="text-muted">Booking fees (paid by guests)</dt><dd className="font-semibold">₦21,600</dd></div>
                 <div className="flex justify-between border-t border-dashed border-ink/15 pt-2"><dt className="font-semibold">You receive</dt><dd className="display text-xl text-brand">₦540,000</dd></div>
               </dl>
-              <p className="mt-3 text-[11px] text-muted">Example. By default guests pay the fee on top; you can absorb it instead.</p>
+              <p className="mt-3 text-xs text-muted">Example. By default guests pay the fee on top; you can absorb it instead.</p>
             </article>
 
             <article className="card spotlight scroll-reveal p-7 lg:col-span-2">
@@ -289,7 +289,7 @@ export default async function Home() {
                     <div className="flex justify-between border-t border-line pt-2 font-semibold"><span>Total</span><span>₦20,500</span></div>
                   </div>
                   <div className="btn-primary mt-4 w-full">Send ₦20,500</div>
-                  <p className="mt-3 text-center text-[11px] text-muted">Only the couple sees the amount.</p>
+                  <p className="mt-3 text-center text-xs text-muted">Only the couple sees the amount.</p>
                 </div>
               </div>
             </div>

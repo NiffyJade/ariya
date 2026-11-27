@@ -90,3 +90,7 @@ export function daysBeforeEvent(startsAtIso: string, days: number) {
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(new Date(new Date(startsAtIso).getTime() - days * 86_400_000));
   return day;
 }
+
+// Long event titles ("Chukwuemeka & Oluwaseun's Traditional Wedding and White Wedding Reception") step down a size,
+// so they stay at three or four lines on a phone instead of filling the screen
+export const isLongTitle = (title: string) => title.length > 44;

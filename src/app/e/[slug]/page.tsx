@@ -4,7 +4,7 @@ import { cache } from "react";
 import { Logo } from "@/components/Logo";
 import { Sparkles } from "@/components/Sparkles";
 import { APP_NAME, EVENT_KINDS, TIMEZONE } from "@/lib/config";
-import { formatEventDate } from "@/lib/format";
+import { formatEventDate, isLongTitle } from "@/lib/format";
 import { guestTotalKobo } from "@/lib/registration";
 import { createAdminClient } from "@/lib/supabase/server";
 import { RegisterForm, type PublicQuestion, type PublicTicketType } from "./RegisterForm";
@@ -114,7 +114,7 @@ export default async function PublicEventPage({
               <p className="reveal eyebrow !text-champagne" style={{ "--d": 1 } as React.CSSProperties}>
                 {[kind, event.organizations?.name].filter(Boolean).join(" · ")}
               </p>
-              <h1 className="reveal mt-3 text-4xl text-paper sm:text-6xl" style={{ "--d": 2 } as React.CSSProperties}>{event.title}</h1>
+              <h1 className={`reveal mt-3 text-balance text-paper ${isLongTitle(event.title) ? "text-[1.9rem] leading-[1.12] sm:text-5xl" : "text-4xl sm:text-6xl"}`} style={{ "--d": 2 } as React.CSSProperties}>{event.title}</h1>
             </div>
           </div>
         </div>

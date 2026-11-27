@@ -25,6 +25,14 @@ function greeting() {
 }
 const isUpcoming = (iso: string) => new Date(iso).getTime() > Date.now();
 
+// "Today", "Tomorrow" or "In 12 days", counted in Lagos calendar days; nothing once the day has passed
+const lagosDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(d);
+function countdown(iso: string) {
+  const days = Math.round((Date.parse(lagosDate(new Date(iso))) - Date.parse(lagosDate(new Date()))) / 86_400_000);
+  if (days < 0) return null;
+  return days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
+}
+
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   const { supabase, org, user, role, canManage } = await getWorkspace();
@@ -54,8 +62,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <>
       {error && <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-danger" role="alert">{error}</p>}
       <div className="reveal mb-10 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow">{org.name}</p>
+        <div className="min-w-0 max-w-full">
+          <p className="eyebrow truncate">{org.name}</p>
           <h1 className="mt-2 text-4xl sm:text-5xl">
             {greeting()}
             {first ? <span className="display-italic text-gold">, {first}</span> : null}
@@ -72,12 +80,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       {!!events?.length && (
         <dl className="reveal mb-8 grid grid-cols-3 gap-3" style={{ "--d": 1 } as React.CSSProperties}>
           {[
-            ["Events", events.length],
-            ["Upcoming", upcoming],
-            ["Confirmed guests", guests],
-          ].map(([label, value]) => (
-            <div key={label} className="card px-3 py-4 sm:px-5">
-              <dt className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">{label}</dt>
+            ["Events", events.length, "Events"],
+            ["Upcoming", upcoming, "Upcoming"],
+            ["Confirmed guests", guests, "Guests"],
+          ].map(([label, value, short]) => (
+            <div key={label} className="card px-3.5 py-4 sm:px-5">
+              {/* Phones get a short sentence-case label that fits on one line */}
+              <dt className="text-[13px] font-medium text-muted sm:text-xs sm:font-semibold sm:uppercase sm:tracking-[0.16em]">
+                <span className="sm:hidden">{short}</span>
+                <span className="hidden sm:inline">{label}</span>
+              </dt>
               <dd className="display mt-1 text-3xl"><CountUp value={Number(value)} /></dd>
             </div>
           ))}
@@ -102,12 +114,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <ul className="grid grid-cols-1 gap-3">
           {events.map((e, i) => {
             const pct = e.capacity ? Math.min(100, Math.round((counts[i] / e.capacity) * 100)) : null;
+            const when = countdown(e.starts_at);
             return (
               <li key={e.id} className="reveal" style={{ "--d": 2 + Math.min(i, 5) } as React.CSSProperties}>
                 <Link href={`/dashboard/events/${e.id}`} className="card group flex items-center gap-5 p-4 pr-5 transition duration-300 hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-lift">
                   <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-ivory text-center leading-none ring-1 ring-line">
                     <div>
-                      <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gold">{part(e.starts_at, { month: "short" })}</p>
+                      <p className="text-xs font-bold uppercase tracking-[0.18em] text-gold">{part(e.starts_at, { month: "short" })}</p>
                       <p className="display mt-1 text-2xl">{part(e.starts_at, { day: "numeric" })}</p>
                     </div>
                   </div>
@@ -120,6 +133,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     {/* On a phone the status and guest count sit under the title, so the title gets the full width */}
                     <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:hidden">
                       <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ${STATUS_STYLES[e.status as keyof typeof STATUS_STYLES]}`}>{e.status}</span>
+                      {when && e.status !== "cancelled" && <span className="font-semibold text-gold">{when}</span>}
                       <span className="text-muted">
                         {counts[i]}
                         {e.capacity ? ` / ${e.capacity}` : ""} guests
@@ -128,7 +142,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     {pct !== null && <div className="mt-2.5 h-1 max-w-56 overflow-hidden rounded-full bg-ink/10"><div className="h-full rounded-full bg-gradient-to-r from-brand to-brand-bright" style={{ width: `${pct}%` }} /></div>}
                   </div>
                   <div className="hidden shrink-0 flex-col items-end gap-2 text-sm sm:flex">
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ${STATUS_STYLES[e.status as keyof typeof STATUS_STYLES]}`}>{e.status}</span>
+                    <span className="flex items-center gap-2.5">
+                      {when && e.status !== "cancelled" && <span className="font-semibold text-gold">{when}</span>}
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ${STATUS_STYLES[e.status as keyof typeof STATUS_STYLES]}`}>{e.status}</span>
+                    </span>
                     <span className="text-muted">
                       {counts[i]}
                       {e.capacity ? ` / ${e.capacity}` : ""} guests

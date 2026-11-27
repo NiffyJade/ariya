@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import QRCode from "qrcode";
 import { Logo } from "@/components/Logo";
 import { env } from "@/lib/env";
-import { formatEventDate, formatNaira, whatsappShareUrl } from "@/lib/format";
+import { formatEventDate, formatNaira, whatsappShareUrl, isLongTitle } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/server";
 import { PrintButton } from "./PrintButton";
 
@@ -62,7 +62,7 @@ export default async function TicketPage({
         <div className="surface-night relative p-6">
           <div aria-hidden="true" className="absolute -right-10 -top-10 size-40 rounded-full border border-champagne/20" />
           <p className="eyebrow !text-champagne">{reg.ticket_types?.name ?? "Ticket"}</p>
-          <h1 className="relative mt-2 text-3xl leading-tight text-paper">{event.title}</h1>
+          <h1 className={`relative mt-2 text-balance leading-tight text-paper ${isLongTitle(event.title) ? "text-2xl" : "text-3xl"}`}>{event.title}</h1>
           <p className="mt-3 text-sm text-paper/80">{formatEventDate(event.starts_at)}</p>
           {(event.venue_name || event.city) && <p className="text-sm text-paper/60">{[event.venue_name, event.city].filter(Boolean).join(", ")}</p>}
         </div>
