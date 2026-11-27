@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { ArrowRight, Check, Chat, Plus } from "@/components/icons";
@@ -26,7 +27,14 @@ const FAQ = [
   { q: "Can the couple see who gave what?", a: "Yes, all of it. The public page only ever shows the messages and names guests chose to show, and never an amount." },
 ];
 
+// Supabase keeps the session in sb-<project>-auth-token (split into .0, .1… when large). Checking for the
+// cookie, not the session itself, keeps this page free of a network call; a stale one just lands on /login.
+const AUTH_COOKIE = /^sb-.+-auth-token(\.\d+)?$/;
+
 export default async function Home() {
+  const signedIn = (await cookies()).getAll().some((c) => AUTH_COOKIE.test(c.name));
+  // Signed-in visitors already have an account: send "create" buttons straight to a new event
+  const start = signedIn ? "/dashboard/events/new" : "/signup";
   const qr = await QRCode.toString(`${env.appUrl()}/signup`, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#0f1a14", light: "#0000" } });
 
   return (
@@ -42,8 +50,14 @@ export default async function Home() {
             <a href="#faq" className="py-2.5 transition hover:text-ink">FAQ</a>
           </nav>
           <div className="flex items-center gap-2 text-sm font-semibold">
-            <Link href="/login" className="rounded-xl px-3 py-2.5 text-ink/70 transition hover:text-ink">Log in</Link>
-            <Link href="/signup" className="btn-primary !px-4 !py-2.5">Get started</Link>
+            {signedIn ? (
+              <Link href="/dashboard" className="btn-primary !px-4 !py-2.5">Dashboard <ArrowRight /></Link>
+            ) : (
+              <>
+                <Link href="/login" className="rounded-xl px-3 py-2.5 text-ink/70 transition hover:text-ink">Log in</Link>
+                <Link href="/signup" className="btn-primary !px-4 !py-2.5">Get started</Link>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -71,7 +85,7 @@ export default async function Home() {
                 {APP_NAME} gives you one link for RSVPs, tickets, aso-ebi and cash gifts, paid in naira, with a QR gate that keeps working when the network doesn&apos;t.
               </p>
               <div className="reveal mt-9 flex flex-wrap items-center gap-3" style={{ "--d": 3 } as React.CSSProperties}>
-                <Link href="/signup" className="btn-primary w-full !px-7 !py-3.5 text-base sm:w-auto">
+                <Link href={start} className="btn-primary w-full !px-7 !py-3.5 text-base sm:w-auto">
                   Create your event <ArrowRight />
                 </Link>
                 <a href="#weddings" className="btn-ghost w-full !px-6 !py-3.5 text-base sm:w-auto">See a couple&apos;s page</a>
@@ -342,7 +356,7 @@ export default async function Home() {
                       </li>
                     ))}
                   </ul>
-                  <Link href="/signup" className={`mt-8 w-full ${p.featured ? "btn-gold" : "btn-ghost"}`}>Start free</Link>
+                  <Link href={start} className={`mt-8 w-full ${p.featured ? "btn-gold" : "btn-ghost"}`}>Start free</Link>
                 </article>
               ))}
             </div>
@@ -378,7 +392,7 @@ export default async function Home() {
               Your next celebration deserves <span className="display-italic text-champagne">better than a spreadsheet.</span>
             </h2>
             <p className="mx-auto mt-5 max-w-md text-paper/60">Create your event in minutes. Free events stay free.</p>
-            <Link href="/signup" className="btn-gold mt-9 !px-8 !py-3.5 text-base">Create your event <ArrowRight /></Link>
+            <Link href={start} className="btn-gold mt-9 !px-8 !py-3.5 text-base">Create your event <ArrowRight /></Link>
           </div>
         </section>
       </main>
@@ -387,8 +401,14 @@ export default async function Home() {
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-5 px-5 py-10 text-sm text-ink/55 sm:flex-row sm:px-8">
           <Logo />
           <nav className="flex flex-wrap justify-center gap-x-2 font-medium">
-            <Link href="/login" className="px-2 py-3 hover:text-ink">Log in</Link>
-            <Link href="/signup" className="px-2 py-3 hover:text-ink">Sign up</Link>
+            {signedIn ? (
+              <Link href="/dashboard" className="px-2 py-3 hover:text-ink">Dashboard</Link>
+            ) : (
+              <>
+                <Link href="/login" className="px-2 py-3 hover:text-ink">Log in</Link>
+                <Link href="/signup" className="px-2 py-3 hover:text-ink">Sign up</Link>
+              </>
+            )}
             <a href="#pricing" className="px-2 py-3 hover:text-ink">Pricing</a>
             <a href="#faq" className="px-2 py-3 hover:text-ink">FAQ</a>
           </nav>
