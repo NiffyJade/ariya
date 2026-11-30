@@ -1,5 +1,6 @@
 "use client";
 
+import { PrivacyNote } from "@/components/PrivacyNote";
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { formatNaira, weddingTotals } from "@/lib/format";
 import type { CheckoutResult } from "@/lib/wedding";
@@ -94,6 +95,7 @@ export function AsoEbiForm({ eventId, options, feeMode }: { eventId: string; opt
       <button type="submit" className="btn-primary w-full py-3 text-base" disabled={pending || (state?.ok ?? false)}>
         {pending || state?.ok ? "Please wait…" : `Pay ${formatNaira(total)}`}
       </button>
+      <PrivacyNote>The couple sees your order, sizes and notes so they can get your fabric to you.</PrivacyNote>
     </form>
   );
 }

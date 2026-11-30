@@ -1,5 +1,6 @@
 "use client";
 
+import { PrivacyNote } from "@/components/PrivacyNote";
 import Link from "next/link";
 import { startTransition, useActionState } from "react";
 import { useFormStatus } from "react-dom";
@@ -73,6 +74,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
         <button type="submit" className="btn-primary w-full" disabled={pending}>
           {pending ? "Please wait…" : mode === "login" ? "Log in" : "Create account"}
         </button>
+        {mode === "signup" && <PrivacyNote>By creating an account you agree to how we handle your data, as set out in our</PrivacyNote>}
         <p className="text-center text-sm text-muted">
           {mode === "login" ? (
             <>New here? <Link className="font-semibold text-brand" href={next ? `/signup?next=${encodeURIComponent(next)}` : "/signup"}>Create an account</Link></>

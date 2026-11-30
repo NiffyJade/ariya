@@ -35,6 +35,7 @@ export type PublicWedding = {
     venue_address: string;
     city: string;
     fee_mode: "absorb" | "pass";
+    invite_only: boolean;
   };
   page: {
     couple_names: string;
@@ -58,7 +59,7 @@ export async function loadPublicWedding(slug: string): Promise<PublicWedding | n
   const admin = createAdminClient();
   const { data: event } = await admin
     .from("events")
-    .select("id, slug, title, starts_at, ends_at, venue_name, venue_address, city, fee_mode")
+    .select("id, slug, title, starts_at, ends_at, venue_name, venue_address, city, fee_mode, invite_only")
     .eq("slug", slug)
     .eq("status", "published")
     .maybeSingle();

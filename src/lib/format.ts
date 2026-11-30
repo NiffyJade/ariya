@@ -94,3 +94,11 @@ export function daysBeforeEvent(startsAtIso: string, days: number) {
 // Long event titles ("Chukwuemeka & Oluwaseun's Traditional Wedding and White Wedding Reception") step down a size,
 // so they stay at three or four lines on a phone instead of filling the screen
 export const isLongTitle = (title: string) => title.length > 44;
+
+// How to greet someone from the name on a guest list. Titles stay with the name that follows them,
+// so "Aunty Bisi Adeyemi" is "Aunty Bisi" and "Chief Okafor" stays "Chief Okafor"; otherwise the first name.
+const TITLES = new Set(["aunty", "auntie", "uncle", "mr", "mrs", "ms", "miss", "dr", "chief", "prof", "pastor", "rev", "bishop", "alhaji", "alhaja", "mama", "papa", "baba", "iya", "engr", "barr", "hon", "sir", "lady", "madam", "brother", "sister", "bro", "sis"]);
+export function greetingName(fullName: string) {
+  const words = fullName.trim().split(/\s+/);
+  return words.length > 1 && TITLES.has(words[0].toLowerCase().replace(/\.$/, "")) ? `${words[0]} ${words[1]}` : words[0];
+}

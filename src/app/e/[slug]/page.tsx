@@ -4,10 +4,10 @@ import { cache } from "react";
 import { Logo } from "@/components/Logo";
 import { Sparkles } from "@/components/Sparkles";
 import { APP_NAME, EVENT_KINDS, TIMEZONE } from "@/lib/config";
-import { formatEventDate, isLongTitle } from "@/lib/format";
+import { formatEventDate, formatPhone, greetingName, isLongTitle } from "@/lib/format";
 import { guestTotalKobo } from "@/lib/registration";
 import { createAdminClient } from "@/lib/supabase/server";
-import { RegisterForm, type PublicQuestion, type PublicTicketType } from "./RegisterForm";
+import { RegisterForm, type FormInvite, type PublicQuestion, type PublicTicketType } from "./RegisterForm";
 
 type EventRow = {
   id: string;
@@ -23,6 +23,7 @@ type EventRow = {
   capacity: number | null;
   fee_mode: "absorb" | "pass";
   status: string;
+  invite_only: boolean;
   organizations: { name: string } | null;
   ticket_types: { id: string; name: string; price_kobo: number; quantity: number | null; sort: number }[];
   questions: (PublicQuestion & { sort: number })[];
@@ -34,7 +35,7 @@ const getEvent = cache(async (slug: string) => {
   const admin = createAdminClient();
   const { data } = await admin
     .from("events")
-    .select("id, slug, title, description, kind, venue_name, venue_address, city, starts_at, ends_at, capacity, fee_mode, status, organizations(name), ticket_types(id, name, price_kobo, quantity, sort), questions(id, label, kind, options, required, sort)")
+    .select("id, slug, title, description, kind, venue_name, venue_address, city, starts_at, ends_at, capacity, fee_mode, status, invite_only, organizations(name), ticket_types(id, name, price_kobo, quantity, sort), questions(id, label, kind, options, required, sort)")
     .eq("slug", slug)
     .eq("status", "published")
     .maybeSingle();
@@ -45,8 +46,23 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const event = await getEvent((await params).slug);
   if (!event) return { title: "Event not found" };
   const when = formatEventDate(event.starts_at);
+  // Invite-only: link previews (WhatsApp fetches every link) never carry the venue, and search engines stay out
+  if (event.invite_only) {
+    const description = `${when}. By invitation only.`;
+    return { title: event.title, description, robots: { index: false }, openGraph: { title: event.title, description, type: "website" } };
+  }
   const description = `${when}${event.venue_name ? ` · ${event.venue_name}` : ""}${event.city ? `, ${event.city}` : ""}. RSVP on ${APP_NAME}.`;
   return { title: event.title, description, openGraph: { title: event.title, description, type: "website" } };
+}
+
+// A personal invitation for this event, or null when the token is unknown, for another event, or turned off
+async function getInvitation(eventId: string, token: string) {
+  if (!/^[0-9a-f]{24}$/.test(token)) return null;
+  const admin = createAdminClient();
+  const { data } = await admin.from("invitations").select("id, name, phone, seats, revoked_at").eq("event_id", eventId).eq("token", token).maybeSingle();
+  if (!data || data.revoked_at) return null;
+  const { data: taken } = await admin.rpc("invitation_seats_taken", { p_invitation: data.id });
+  return { token, name: data.name as string, phone: data.phone as string | null, seats: data.seats as number, taken: (taken as number) ?? 0 };
 }
 
 const part = (iso: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-NG", { timeZone: TIMEZONE, ...opts }).format(new Date(iso));
@@ -56,11 +72,18 @@ export default async function PublicEventPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ payment?: string }>;
+  searchParams: Promise<{ payment?: string; invite?: string }>;
 }) {
-  const [{ slug }, { payment }] = await Promise.all([params, searchParams]);
+  const [{ slug }, { payment, invite }] = await Promise.all([params, searchParams]);
   const event = await getEvent(slug);
   if (!event) notFound();
+  const invitation = event.invite_only && invite ? await getInvitation(event.id, invite) : null;
+  // Uninvited visitors to an invite-only event see the title and date, nothing else
+  const locked = event.invite_only && !invitation;
+  // The invited guest registers first (their details pre-filled); later places are their plus-ones
+  const formInvite: FormInvite | undefined = invitation
+    ? { token: invitation.token, name: invitation.taken === 0 ? invitation.name : "", phone: invitation.taken === 0 && invitation.phone ? formatPhone(invitation.phone) : "" }
+    : undefined;
 
   const admin = createAdminClient();
   const sortedTypes = [...event.ticket_types].sort((a, b) => a.sort - b.sort);
@@ -128,7 +151,7 @@ export default async function PublicEventPage({
               <dd className="mt-2 font-semibold">{formatEventDate(event.starts_at)}</dd>
               <dd><a className="tap mt-1 inline-block text-sm font-semibold text-brand hover:underline" href={gcal.toString()} target="_blank" rel="noopener">Add to calendar</a></dd>
             </div>
-            {(event.venue_name || event.city) && (
+            {!locked && (event.venue_name || event.city) && (
               <div className="card p-5">
                 <dt className="eyebrow">Where</dt>
                 <dd className="mt-2 font-semibold">{[event.venue_name, event.city].filter(Boolean).join(", ")}</dd>
@@ -137,7 +160,7 @@ export default async function PublicEventPage({
               </div>
             )}
           </dl>
-          {event.description && (
+          {!locked && event.description && (
             <div className="mt-10">
               <p className="eyebrow">About</p>
               <div className="mt-3 whitespace-pre-line text-[17px] leading-relaxed text-ink/85">{event.description}</div>
@@ -151,19 +174,42 @@ export default async function PublicEventPage({
           {payment === "pending" && (
             <Notice tone="info">We&apos;re confirming your payment. Your ticket will be sent to you shortly — please don&apos;t pay again.</Notice>
           )}
-          {ended ? (
+          {locked ? (
+            <>
+              <h2 className="display text-3xl">By invitation only</h2>
+              <p className="mt-2 text-[15px] leading-relaxed text-muted">
+                {invite
+                  ? "This invitation link isn't valid any more. Please ask the host to send you a new one."
+                  : "This event is for invited guests. If you were invited, open the personal link the host sent you, usually on WhatsApp."}
+              </p>
+            </>
+          ) : ended ? (
             <>
               <h2 className="display text-2xl">This event has ended</h2>
               <p className="mt-2 text-sm text-muted">Registration is closed. If you already registered, your ticket link still works.</p>
             </>
           ) : (
             <>
-              <h2 className="display text-3xl">Register</h2>
-              {spotsLeft !== null && spotsLeft > 0 && spotsLeft <= 20 && (
+              {invitation ? (
+                <>
+                  <h2 className="display text-3xl">
+                    {invitation.taken === 0 ? `You're invited, ${greetingName(invitation.name)}` : invitation.taken < invitation.seats ? "Register your plus-one" : "You're all registered"}
+                  </h2>
+                  {invitation.seats > 1 && (
+                    <p className="mt-1 text-sm text-muted">This invitation is for {invitation.seats} people · {invitation.taken} registered</p>
+                  )}
+                  {invitation.taken >= invitation.seats && (
+                    <p className="mt-3 rounded-xl bg-brand-soft p-3 text-sm text-brand-dark">Lost a ticket? Enter the same phone number below to get it back.</p>
+                  )}
+                </>
+              ) : (
+                <h2 className="display text-3xl">Register</h2>
+              )}
+              {!event.invite_only && spotsLeft !== null && spotsLeft > 0 && spotsLeft <= 20 && (
                 <p className="mt-1 inline-flex rounded-full bg-gold-soft px-3 py-1 text-xs font-bold text-gold">Only {spotsLeft} spots left</p>
               )}
               <div className="mt-5">
-                <RegisterForm eventId={event.id} ticketTypes={ticketTypes} questions={questions} feeMode={event.fee_mode} />
+                <RegisterForm eventId={event.id} ticketTypes={ticketTypes} questions={questions} feeMode={event.fee_mode} invite={formInvite} />
               </div>
             </>
           )}

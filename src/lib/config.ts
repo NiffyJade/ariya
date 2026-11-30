@@ -133,3 +133,7 @@ STARTER_TASKS.hangout = STARTER_TASKS.birthday;
 STARTER_TASKS.other = GENERAL;
 
 export const TASK_STATUS_LABEL = { todo: "To do", doing: "In progress", done: "Done" } as const;
+
+// Where people send privacy requests (access, correction, deletion). Shown on /privacy.
+export const PRIVACY_EMAIL = process.env.NEXT_PUBLIC_PRIVACY_EMAIL ?? "";
+export const PRIVACY_UPDATED = "30 November 2026";

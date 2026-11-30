@@ -35,7 +35,7 @@ export default async function EventPage({
 
   const { data: event } = await supabase
     .from("events")
-    .select("id, title, slug, kind, status, starts_at, venue_name, city, capacity, fee_mode, ticket_types(id, name, price_kobo, quantity)")
+    .select("id, title, slug, kind, status, starts_at, venue_name, city, capacity, fee_mode, invite_only, ticket_types(id, name, price_kobo, quantity)")
     .eq("id", id)
     .single();
   if (!event) notFound();
@@ -77,6 +77,7 @@ export default async function EventPage({
         <div className="grid shrink-0 grid-cols-2 gap-2 text-sm sm:flex sm:max-w-md sm:flex-wrap sm:justify-end [&_.btn-ghost]:!px-4 [&_.btn-ghost]:!py-2.5 [&_.btn-ghost]:!text-sm [&_.btn-primary]:!px-4 [&_.btn-primary]:!py-2.5 [&_.btn-primary]:!text-sm [&_form_button]:w-full">
           <Link href={`/dashboard/events/${event.id}/checkin`} className="btn-primary col-span-2 !py-3 sm:!py-2.5">Check-in</Link>
           <Link href={`/dashboard/events/${event.id}/messages`} className="btn-ghost">Messages</Link>
+          {canManage && <Link href={`/dashboard/events/${event.id}/invitations`} className="btn-ghost">Invitations</Link>}
           {canManage && <Link href={`/dashboard/events/${event.id}/gate`} className="btn-ghost">Gate links</Link>}
           <Link href={`/dashboard/events/${event.id}/tasks`} className="btn-ghost">Plan</Link>
           {canManage && event.kind === "wedding" && <Link href={`/dashboard/events/${event.id}/wedding`} className="btn-ghost">Couple&apos;s page</Link>}
@@ -90,7 +91,14 @@ export default async function EventPage({
         </div>
       </div>
 
-      {event.status === "published" ? (
+      {event.status === "published" && event.invite_only ? (
+        <section className="mt-6 flex flex-col gap-3 rounded-2xl bg-brand-soft p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-brand-dark">
+            <strong>Invite only.</strong> Guests RSVP with their personal links; the public link just says the event is by invitation.
+          </p>
+          {canManage && <Link href={`/dashboard/events/${event.id}/invitations`} className="btn-primary shrink-0 !px-4 !py-2.5 !text-sm">Manage invitations</Link>}
+        </section>
+      ) : event.status === "published" ? (
         <section className="card mt-6 p-4">
           <p className="eyebrow mb-3">Registration link</p>
           <ShareBox url={publicUrl} title={event.title} />

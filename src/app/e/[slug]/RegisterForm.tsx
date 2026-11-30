@@ -1,5 +1,6 @@
 "use client";
 
+import { PrivacyNote } from "@/components/PrivacyNote";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { formatNaira } from "@/lib/format";
@@ -8,17 +9,21 @@ import { register } from "./actions";
 
 export type PublicTicketType = { id: string; name: string; priceKobo: number; feeKobo: number; totalKobo: number; soldOut: boolean };
 export type PublicQuestion = { id: string; label: string; kind: "text" | "select" | "checkbox"; options: string[]; required: boolean };
+// A personal invitation: the token goes back with the form; name and phone pre-fill for the invited guest
+export type FormInvite = { token: string; name: string; phone: string };
 
 export function RegisterForm({
   eventId,
   ticketTypes,
   questions,
   feeMode,
+  invite,
 }: {
   eventId: string;
   ticketTypes: PublicTicketType[];
   questions: PublicQuestion[];
   feeMode: "absorb" | "pass";
+  invite?: FormInvite;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState<RegisterResult | null, FormData>(register.bind(null, eventId), null);
@@ -48,6 +53,7 @@ export function RegisterForm({
         startTransition(() => action(data));
       }}
     >
+      {invite && <input type="hidden" name="invite" value={invite.token} />}
       {ticketTypes.length > 1 || paid ? (
         <fieldset className="space-y-2">
           <legend className="label">Ticket</legend>
@@ -70,12 +76,12 @@ export function RegisterForm({
 
       <div>
         <label className="label" htmlFor="fullName">Full name</label>
-        <input className="field" id="fullName" name="fullName" autoComplete="name" required minLength={2} />
+        <input className="field" id="fullName" name="fullName" autoComplete="name" required minLength={2} defaultValue={invite?.name} />
         {errorFor("fullName") && <p className="mt-1 text-sm text-danger">{errorFor("fullName")}</p>}
       </div>
       <div>
         <label className="label" htmlFor="phone">Phone number <span className="font-normal text-muted">(WhatsApp if possible)</span></label>
-        <input className="field" id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="0803 123 4567" required />
+        <input className="field" id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="0803 123 4567" required defaultValue={invite?.phone} />
         {errorFor("phone") && <p className="mt-1 text-sm text-danger">{errorFor("phone")}</p>}
       </div>
       <div>
@@ -126,6 +132,7 @@ export function RegisterForm({
       <button type="submit" className="btn-primary w-full py-3 text-base" disabled={pending || (state?.ok ?? false)}>
         {pending || state?.ok ? "Please wait…" : paid ? `Pay ${formatNaira(ticket?.totalKobo ?? 0)}` : "RSVP"}
       </button>
+      <PrivacyNote>Your details go to the host so they can manage the guest list and contact you about this event.</PrivacyNote>
     </form>
   );
 }

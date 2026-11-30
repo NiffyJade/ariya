@@ -1140,6 +1140,76 @@ await test("deleting the event deletes its page, orders, gifts and their payment
   assert(left.p === 0 && left.o === 0 && left.g === 0 && left.pay === 0, JSON.stringify(left));
 });
 
+// --- Invite-only events -------------------------------------------------------
+let invEvent, invType, invPaidType, invBisi, invFemi, invOther;
+const inviteReg = (type, name, phone, token) =>
+  db.query(`select public.create_registration($1, $2, $3, $4, 'guest@example.com', '{}', 0, 0, $5) as r`, [invEvent, type, name, phone, token]).then((x) => x.rows[0].r);
+
+await test("invite-only: registering needs a live personal link for this event", async () => {
+  await db.exec("reset role");
+  invEvent = (await one(`insert into public.events (org_id, slug, title, starts_at, status, invite_only) values ($1, 'private-wedding-zz99', 'Private Wedding', now() + interval '20 days', 'published', true) returning id`, [org.id])).id;
+  invType = (await one(`insert into public.ticket_types (event_id, name) values ($1, 'Guest') returning id`, [invEvent])).id;
+  invPaidType = (await one(`insert into public.ticket_types (event_id, name, price_kobo) values ($1, 'Table', 500000) returning id`, [invEvent])).id;
+  invBisi = await one(`insert into public.invitations (event_id, name, phone, seats) values ($1, 'Aunty Bisi', '+2348030001111', 2) returning id, token`, [invEvent]);
+  invFemi = await one(`insert into public.invitations (event_id, name, seats) values ($1, 'Uncle Femi', 1) returning id, token`, [invEvent]);
+  invOther = await one(`insert into public.invitations (event_id, name) values ($1, 'Someone else') returning id, token`, [freeEvent]);
+  assert(/^[0-9a-f]{24}$/.test(invBisi.token), `token looks guessable: ${invBisi.token}`);
+  await expectError(`select public.create_registration($1, $2, 'Crasher', '+2348039999999', '', '{}', 0, 0)`, [invEvent, invType], "INVITE_REQUIRED");
+  await expectError(`select public.create_registration($1, $2, 'Crasher', '+2348039999999', '', '{}', 0, 0, 'not-a-token')`, [invEvent, invType], "INVITE_INVALID");
+  await expectError(`select public.create_registration($1, $2, 'Crasher', '+2348039999999', '', '{}', 0, 0, $3)`, [invEvent, invType, invOther.token], "INVITE_INVALID");
+});
+
+await test("invite-only: the invited phone registers first, plus-ones fill the rest, and a link never goes over", async () => {
+  await db.exec("reset role");
+  await expectError(`select public.create_registration($1, $2, 'Forwarded', '+2348039999999', '', '{}', 0, 0, $3)`, [invEvent, invType, invBisi.token], "INVITE_PHONE");
+  const bisi = await inviteReg(invType, "Bisi Adeyemi", "+2348030001111", invBisi.token);
+  assert(bisi.status === "confirmed" && !bisi.duplicate, JSON.stringify(bisi));
+  const plusOne = await inviteReg(invType, "Kunle Adeyemi", "+2348030002222", invBisi.token);
+  assert(plusOne.status === "confirmed", "plus-one was refused");
+  await expectError(`select public.create_registration($1, $2, 'Third', '+2348030003333', '', '{}', 0, 0, $3)`, [invEvent, invType, invBisi.token], "INVITE_FULL");
+  const again = await inviteReg(invType, "Bisi Adeyemi", "+2348030001111", invBisi.token);
+  assert(again.duplicate === true && again.ticket_token === bisi.ticket_token, "a full link stopped the guest getting their own ticket back");
+  const linked = await one(`select count(*)::int n from public.registrations where invitation_id = $1`, [invBisi.id]);
+  assert(linked.n === 2, `registrations linked to the invitation: ${linked.n}`);
+  assert((await one(`select public.invitation_seats_taken($1) as n`, [invBisi.id])).n === 2, "seat count");
+});
+
+await test("invite-only: a link without a phone works for anyone once; an unpaid checkout holds its place; revoking stops new RSVPs only", async () => {
+  await db.exec("reset role");
+  const pending = await inviteReg(invPaidType, "Femi Ojo", "+2348030004444", invFemi.token);
+  assert(pending.status === "pending", JSON.stringify(pending));
+  await expectError(`select public.create_registration($1, $2, 'Femi again', '+2348030005555', '', '{}', 0, 0, $3)`, [invEvent, invType, invFemi.token], "INVITE_FULL");
+  await db.query(`update public.registrations set created_at = now() - interval '31 minutes' where id = $1`, [pending.registration_id]);
+  const femi = await inviteReg(invType, "Femi Ojo", "+2348030004444", invFemi.token);
+  assert(femi.status === "confirmed", "an abandoned checkout kept holding the place");
+  await db.query(`update public.invitations set revoked_at = now() where id = $1`, [invBisi.id]);
+  await expectError(`select public.create_registration($1, $2, 'Bisi', '+2348030001111', '', '{}', 0, 0, $3)`, [invEvent, invType, invBisi.token], "INVITE_INVALID");
+  const kept = await one(`select count(*)::int n from public.tickets t join public.registrations r on r.id = t.registration_id where r.invitation_id = $1`, [invBisi.id]);
+  assert(kept.n === 2, "revoking an invitation cancelled tickets already issued");
+});
+
+await test("invite-only: the event and its invitations stay out of the public API; only owners and admins manage invitations", async () => {
+  await db.exec("set role anon");
+  assert((await db.query(`select id from public.events where id = $1`, [invEvent])).rows.length === 0, "anon can read an invite-only event (venue, address)");
+  assert((await db.query(`select id from public.events where id = $1`, [freeEvent])).rows.length === 1, "anon lost access to a normal published event");
+  assert((await db.query(`select id from public.invitations`)).rows.length === 0, "anon can read invitations");
+  await expectError(`select public.invitation_seats_taken($1)`, [invBisi.id], "permission denied");
+  await db.exec("reset role");
+  await asUser(staff);
+  assert((await db.query(`select id from public.invitations`)).rows.length === 0, "staff can read invitations");
+  assert((await db.query(`select id from public.events where id = $1`, [invEvent])).rows.length === 1, "staff lost access to their own invite-only event");
+  await expectError(`insert into public.invitations (event_id, name) values ($1, 'Staff pick')`, [invEvent], "row-level security");
+  await db.exec("reset role");
+  await asUser(stranger);
+  await expectError(`insert into public.invitations (event_id, name) values ($1, 'Gatecrasher')`, [invEvent], "row-level security");
+  await db.exec("reset role");
+  await asUser(owner);
+  assert((await db.query(`select id from public.invitations where event_id = $1`, [invEvent])).rows.length === 2, "owner can't see their invitations");
+  await db.query(`insert into public.invitations (event_id, name, seats) values ($1, 'Cousin Tayo', 3)`, [invEvent]);
+  await expectError(`insert into public.invitations (event_id, name, seats) values ($1, 'Whole village', 11)`, [invEvent], "check constraint");
+  await expectError(`insert into public.invitations (event_id, name, phone) values ($1, 'Bad phone', '0803')`, [invEvent], "check constraint");
+});
+
 await test("an organizer who checked in guests, sent a blast and requested a payout can be deleted", async () => {
   await db.exec("reset role");
   // owner has checked a guest in, created a blast, and requested a payout in the tests above

@@ -35,7 +35,8 @@ export default async function WeddingPage({ params, searchParams }: { params: Pr
   const { event, page } = w;
   const names = page.couple_names || event.title;
   const ended = hasEnded(event.starts_at, event.ends_at);
-  const place = [event.venue_name, event.city].filter(Boolean).join(", ");
+  // Invite-only weddings keep the venue for invited guests (their event page and ticket); the city is enough here
+  const place = event.invite_only ? event.city : [event.venue_name, event.city].filter(Boolean).join(", ");
   const showAso = page.aso_ebi_enabled && w.options.length > 0 && !ended;
   const showGifts = page.gifts_enabled && !ended;
   // A large lead photo only when it tiles cleanly into the 3-column grid (3, 6, 9... photos)
@@ -60,7 +61,7 @@ export default async function WeddingPage({ params, searchParams }: { params: Pr
 
         <header className="reveal mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-5 sm:px-8">
           <Logo tone="light" />
-          {!ended && (
+          {!ended && !event.invite_only && (
             <Link href={`/e/${event.slug}`} className="rounded-full border border-paper/30 px-4 py-2.5 text-sm font-semibold backdrop-blur transition hover:bg-paper/10">RSVP</Link>
           )}
         </header>
@@ -79,10 +80,15 @@ export default async function WeddingPage({ params, searchParams }: { params: Pr
           )}
           {!ended && (
             <div className="reveal mt-10 flex flex-wrap justify-center gap-3" style={{ "--d": 5 } as React.CSSProperties}>
-              <Link href={`/e/${event.slug}`} className="btn-gold !px-8 !py-3.5 text-base">RSVP</Link>
+              {!event.invite_only && <Link href={`/e/${event.slug}`} className="btn-gold !px-8 !py-3.5 text-base">RSVP</Link>}
               {showAso && <a href="#aso-ebi" className="btn border border-paper/30 !px-6 !py-3.5 text-base text-paper backdrop-blur hover:bg-paper/10">Order aso-ebi</a>}
               {showGifts && <a href="#gift" className="btn border border-paper/30 !px-6 !py-3.5 text-base text-paper backdrop-blur hover:bg-paper/10">Send a gift</a>}
             </div>
+          )}
+          {!ended && event.invite_only && (
+            <p className="reveal mt-6 max-w-sm text-[15px] text-paper/75" style={{ "--d": 5 } as React.CSSProperties}>
+              By invitation only. RSVP with the personal link the couple sent you.
+            </p>
           )}
         </div>
       </section>
@@ -190,7 +196,7 @@ export default async function WeddingPage({ params, searchParams }: { params: Pr
         <footer className="pb-6 pt-4 text-center text-sm text-muted">
           <Flourish className="mx-auto w-28 text-gold" />
           <p className="mt-4">{names}</p>
-          <p className="mt-6 text-xs">Made with <Link href="/" className="font-semibold text-ink/70 hover:text-ink">ariya</Link></p>
+          <p className="mt-6 text-xs">Made with <Link href="/" className="font-semibold text-ink/70 hover:text-ink">ariya</Link> · <Link href="/privacy" className="font-semibold text-ink/70 hover:text-ink">Privacy</Link></p>
         </footer>
       </main>
     </div>

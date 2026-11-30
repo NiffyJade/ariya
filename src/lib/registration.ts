@@ -24,6 +24,10 @@ const ERRORS: Record<string, string> = {
   EVENT_ENDED: "This event has ended, so registration is closed.",
   SOLD_OUT: "Sorry, this event or ticket type is sold out.",
   TICKET_TYPE_INVALID: "Please pick a ticket type.",
+  INVITE_REQUIRED: "This event is by invitation only. Please use the personal link the host sent you.",
+  INVITE_INVALID: "This invitation link isn't valid any more. Please ask the host for a new one.",
+  INVITE_PHONE: "This invitation was sent to a different phone number. Please register with the number the host has for you.",
+  INVITE_FULL: "Everyone this invitation covers has already registered. If that includes you, enter the same phone number to get your ticket back.",
 };
 
 const baseSchema = z.object({
@@ -89,11 +93,12 @@ export async function registerGuest(eventId: string, form: FormData): Promise<Re
     p_answers: answers,
     p_amount_kobo: total,
     p_fee_kobo: fee,
+    p_invitation: String(form.get("invite") ?? "") || null,
   });
   if (error) {
     const code = Object.keys(ERRORS).find((k) => error.message.includes(k));
     if (!code) console.error("create_registration failed", error);
-    return { ok: false, error: code ? ERRORS[code] : "Something went wrong. Please try again." };
+    return { ok: false, error: code ? ERRORS[code] : "Something went wrong. Please try again.", field: code === "INVITE_PHONE" ? "phone" : undefined };
   }
 
   const result = reg as { registration_id: string; status: string; ticket_token?: string };

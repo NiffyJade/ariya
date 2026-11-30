@@ -411,6 +411,7 @@ export default async function Home() {
             )}
             <a href="#pricing" className="px-2 py-3 hover:text-ink">Pricing</a>
             <a href="#faq" className="px-2 py-3 hover:text-ink">FAQ</a>
+            <Link href="/privacy" className="px-2 py-3 hover:text-ink">Privacy</Link>
           </nav>
           <p>Event ops for Nigeria.</p>
         </div>

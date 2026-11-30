@@ -1,5 +1,6 @@
 "use client";
 
+import { PrivacyNote } from "@/components/PrivacyNote";
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { GIFT_MAX_KOBO, GIFT_MIN_KOBO, GIFT_QUICK_PICKS_KOBO } from "@/lib/config";
 import { formatNaira, nairaToKobo, weddingTotals } from "@/lib/format";
@@ -88,6 +89,7 @@ export function GiftForm({ eventId, feeMode, couple }: { eventId: string; feeMod
       <button type="submit" className="btn-primary w-full py-3 text-base" disabled={pending || (state?.ok ?? false)}>
         {pending || state?.ok ? "Please wait…" : valid ? `Send ${formatNaira(total)}` : "Send gift"}
       </button>
+      <PrivacyNote>The couple sees your name, gift and message. The page only shows what you choose to show, never the amount.</PrivacyNote>
     </form>
   );
 }

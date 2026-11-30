@@ -39,6 +39,18 @@ Next.js 16 on Vercel · Supabase (Postgres, Auth) · Flutterwave · n8n (email v
 - n8n gets `aso_ebi.paid` and `gift.received` (receipt to the buyer, a notice with the net amount to the organizer).
 - Not covered: gifts sent by direct bank transfer aren't tracked; photos stay in storage if an account is deleted; there are no refunds yet.
 
+## Invite-only events
+
+- **Invitations** (Event → Invitations; owners and admins): switch the event to invite only, then paste the guest list, one per line: `Name, phone, number of people` (phone and number optional; the number counts the guest, 1 to 10). Each guest gets a personal link `/e/<slug>?invite=<token>` to copy or send on WhatsApp (straight to their number when one was given). Links can be turned off; anyone who already registered keeps their ticket.
+- **Rules, enforced in `create_registration`** (migration `0012_invitations.sql`): an invite-only event needs a valid, unrevoked link for that event (`INVITE_REQUIRED` / `INVITE_INVALID`); when the host gave a phone, the first person to register on the link must use it (`INVITE_PHONE`), and the remaining places are plus-ones with any number; a link never registers more people than it covers (`INVITE_FULL`; an unpaid checkout holds its place for 30 minutes, like `seats_taken`). A guest who already has a ticket always gets it back, even on a full link.
+- **What uninvited visitors see:** the public event page shows the title, date and "By invitation only"; venue, address, description and the form stay hidden, link previews leave out the venue, and the page asks search engines not to index it. The public API no longer returns invite-only events (`public reads published events` excludes them). On a couple's page the city shows but not the venue, and the RSVP buttons give way to "RSVP with the personal link the couple sent you"; aso-ebi and gifts stay open.
+- Staff can't see invitations (database policy: owners and admins only).
+
+## Privacy
+
+- `/privacy` sets out what Ariya holds for hosts and guests, why, which providers handle it, cookies, retention and rights under the Nigeria Data Protection Act 2023. Set `NEXT_PUBLIC_PRIVACY_EMAIL` to the address that takes privacy requests; until then the page says the address is coming.
+- Every form that collects personal data (RSVP, aso-ebi, gifts, signup) has one line saying who receives it, linked to the policy. The homepage and couple's page footers link to it too.
+
 ## Planning: tasks, budget, vendors
 
 - **Tasks** (Event → Plan): a checklist per event with due date, assignee and optional vendor, plus a starter checklist by event type (wedding, birthday, conference/workshop, church, general) counted back from the event date; steps whose date has passed are due today. Every team member sees tasks and can tick them; only owners and admins add or delete.
