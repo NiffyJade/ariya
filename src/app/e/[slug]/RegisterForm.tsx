@@ -11,6 +11,7 @@ export type PublicTicketType = { id: string; name: string; priceKobo: number; fe
 export type PublicQuestion = { id: string; label: string; kind: "text" | "select" | "checkbox"; options: string[]; required: boolean };
 // A personal invitation: the token goes back with the form; name and phone pre-fill for the invited guest
 export type FormInvite = { token: string; name: string; phone: string };
+export type FormCeremony = { id: string; name: string; when: string };
 
 export function RegisterForm({
   eventId,
@@ -18,12 +19,14 @@ export function RegisterForm({
   questions,
   feeMode,
   invite,
+  ceremonies = [],
 }: {
   eventId: string;
   ticketTypes: PublicTicketType[];
   questions: PublicQuestion[];
   feeMode: "absorb" | "pass";
   invite?: FormInvite;
+  ceremonies?: FormCeremony[];
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState<RegisterResult | null, FormData>(register.bind(null, eventId), null);
@@ -72,6 +75,24 @@ export function RegisterForm({
         </fieldset>
       ) : (
         <input type="hidden" name="ticketTypeId" value={selected} />
+      )}
+
+      {ceremonies.length > 1 ? (
+        <fieldset className="space-y-2">
+          <legend className="label">Which will you attend?</legend>
+          {ceremonies.map((c) => (
+            <label key={c.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-white p-3 has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
+              <input type="checkbox" name="ceremony" value={c.id} defaultChecked className="mt-1" />
+              <span>
+                <span className="block font-medium">{c.name}</span>
+                <span className="block text-sm text-muted">{c.when}</span>
+              </span>
+            </label>
+          ))}
+          {errorFor("ceremony") && <p className="text-sm text-danger">{errorFor("ceremony")}</p>}
+        </fieldset>
+      ) : (
+        ceremonies.map((c) => <input key={c.id} type="hidden" name="ceremony" value={c.id} />)
       )}
 
       <div>

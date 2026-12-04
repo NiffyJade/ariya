@@ -13,6 +13,7 @@ type Row = {
   created_at: string;
   ticket_types: { name: string } | null;
   tickets: { code: string; checked_in_at: string | null } | null;
+  registration_ceremonies: { event_ceremonies: { name: string; starts_at: string } | null }[];
 };
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -32,19 +33,28 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
 
   const { data } = await supabase
     .from("registrations")
-    .select("full_name, phone, email, status, amount_kobo, answers, created_at, ticket_types(name), tickets(code, checked_in_at)")
+    .select("full_name, phone, email, status, amount_kobo, answers, created_at, ticket_types(name), tickets(code, checked_in_at), registration_ceremonies(event_ceremonies(name, starts_at))")
     .eq("event_id", id)
     .order("created_at");
   const rows = (data ?? []) as unknown as Row[];
 
   const questionLabels = [...new Set(rows.flatMap((r) => Object.keys(r.answers ?? {})))];
-  const header = ["Name", "Phone", "Email", "Ticket", "Code", "Status", "Amount (NGN)", "Checked in", "Registered", ...questionLabels];
+  const hasCeremonies = rows.some((r) => r.registration_ceremonies?.length);
+  const ceremoniesOf = (r: Row) =>
+    (r.registration_ceremonies ?? [])
+      .map((rc) => rc.event_ceremonies)
+      .filter((c): c is { name: string; starts_at: string } => !!c)
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+      .map((c) => c.name)
+      .join("; ");
+  const header = ["Name", "Phone", "Email", "Ticket", ...(hasCeremonies ? ["Ceremonies"] : []), "Code", "Status", "Amount (NGN)", "Checked in", "Registered", ...questionLabels];
   const lines = rows.map((r) =>
     [
       cell(r.full_name),
       phoneCell(r.phone),
       cell(r.email),
       cell(r.ticket_types?.name),
+      ...(hasCeremonies ? [cell(ceremoniesOf(r))] : []),
       cell(r.tickets?.code),
       cell(r.status),
       cell((r.amount_kobo / 100).toFixed(2)),

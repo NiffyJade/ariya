@@ -157,5 +157,42 @@ test("revoking access wipes the guest list but keeps unsynced scans", () => {
   assert(wiped.roster.length === 0 && wiped.rosterAt === null && wiped.queue.length === 1, JSON.stringify(wiped).slice(0, 200));
 });
 
+// Multi-part events: the list for a ceremony carries everyone, marked with whether they chose it
+const ceremonyState = () => ({
+  roster: [
+    { ...structuredClone(roster[0]), allowed: true, ceremonies: ["Reception"] },
+    { ...structuredClone(roster[1]), allowed: false, ceremonies: ["Traditional wedding"] },
+  ],
+  rosterAt: "2026-10-26T09:00:00.000Z",
+  queue: [],
+});
+
+test("a guest who didn't choose this ceremony is turned away offline, with what they chose", () => {
+  const { state, result } = checkInLocally(ceremonyState(), "ARY-BBBBBB", NOW);
+  assert(result && !result.ok && result.reason === "WRONG_CEREMONY", JSON.stringify(result));
+  assert(result.guest.name === "Bola Lawal" && result.ceremonies[0] === "Traditional wedding", JSON.stringify(result));
+  assert(state.queue.length === 0, "a refused guest was queued");
+});
+
+test("letting a guest in anyway checks them in offline and queues the override", () => {
+  const { state, result } = checkInLocally(ceremonyState(), "ARY-BBBBBB", NOW, true);
+  assert(result?.ok && !result.alreadyCheckedIn, JSON.stringify(result));
+  assert(state.queue.length === 1 && state.queue[0].force === true, JSON.stringify(state.queue));
+  const again = checkInLocally(state, "ARY-BBBBBB", NOW);
+  assert(again.result?.ok && again.result.alreadyCheckedIn, "a guest let in anyway was refused on a second scan");
+});
+
+test("guests who chose the ceremony are not queued as overrides", () => {
+  const { state } = checkInLocally(ceremonyState(), "ARY-AAAAAA", NOW);
+  assert(state.queue.length === 1 && !state.queue[0].force, JSON.stringify(state.queue));
+});
+
+test("a fresh list doesn't undo an override that hasn't synced yet", () => {
+  const forced = checkInLocally(ceremonyState(), "ARY-BBBBBB", NOW, true).state;
+  const merged = mergeRoster(forced, ceremonyState().roster, NOW);
+  const bola = merged.roster.find((e) => e.code === "ARY-BBBBBB");
+  assert(bola.checked_in_at === NOW && bola.allowed === true, JSON.stringify(bola));
+});
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 process.exit(failures.length ? 1 : 0);

@@ -3,11 +3,12 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Logo } from "@/components/Logo";
 import { Sparkles } from "@/components/Sparkles";
+import { ceremonyPlace, ceremonyTime, loadCeremonies, mapsUrl as ceremonyMapsUrl } from "@/lib/ceremonies";
 import { APP_NAME, EVENT_KINDS, TIMEZONE } from "@/lib/config";
 import { formatEventDate, formatPhone, greetingName, isLongTitle } from "@/lib/format";
 import { guestTotalKobo } from "@/lib/registration";
 import { createAdminClient } from "@/lib/supabase/server";
-import { RegisterForm, type FormInvite, type PublicQuestion, type PublicTicketType } from "./RegisterForm";
+import { RegisterForm, type FormCeremony, type FormInvite, type PublicQuestion, type PublicTicketType } from "./RegisterForm";
 
 type EventRow = {
   id: string;
@@ -59,10 +60,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 async function getInvitation(eventId: string, token: string) {
   if (!/^[0-9a-f]{24}$/.test(token)) return null;
   const admin = createAdminClient();
-  const { data } = await admin.from("invitations").select("id, name, phone, seats, revoked_at").eq("event_id", eventId).eq("token", token).maybeSingle();
+  const { data } = await admin.from("invitations").select("id, name, phone, seats, revoked_at, ceremony_ids").eq("event_id", eventId).eq("token", token).maybeSingle();
   if (!data || data.revoked_at) return null;
   const { data: taken } = await admin.rpc("invitation_seats_taken", { p_invitation: data.id });
-  return { token, name: data.name as string, phone: data.phone as string | null, seats: data.seats as number, taken: (taken as number) ?? 0 };
+  return { token, name: data.name as string, phone: data.phone as string | null, seats: data.seats as number, taken: (taken as number) ?? 0, ceremonyIds: (data.ceremony_ids as string[] | null) ?? null };
 }
 
 const part = (iso: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-NG", { timeZone: TIMEZONE, ...opts }).format(new Date(iso));
@@ -86,6 +87,9 @@ export default async function PublicEventPage({
     : undefined;
 
   const admin = createAdminClient();
+  // An invitation that names some ceremonies only shows (and offers) those
+  const ceremonies = (await loadCeremonies(admin, event.id)).filter((c) => !invitation?.ceremonyIds || invitation.ceremonyIds.includes(c.id));
+  const formCeremonies: FormCeremony[] = ceremonies.map((c) => ({ id: c.id, name: c.name, when: ceremonyTime(c) }));
   const sortedTypes = [...event.ticket_types].sort((a, b) => a.sort - b.sort);
   const [eventTaken, ...typeTaken] = await Promise.all([
     admin.rpc("seats_taken", { p_event: event.id }).then((r) => (r.data as number) ?? 0),
@@ -145,6 +149,21 @@ export default async function PublicEventPage({
 
       <main className="relative mx-auto -mt-24 grid max-w-5xl gap-8 px-5 sm:-mt-28 sm:px-8 md:grid-cols-[1fr_22.5rem]">
         <section className="reveal order-2 pt-2 md:order-1 md:pt-32" style={{ "--d": 3 } as React.CSSProperties}>
+          {ceremonies.length > 0 ? (
+            <ul className="grid gap-5 text-[15px] sm:grid-cols-2">
+              {ceremonies.map((c) => (
+                <li key={c.id} className="card p-5">
+                  <p className="eyebrow">{c.name}</p>
+                  <p className="mt-2 font-semibold">{ceremonyTime(c)}</p>
+                  {!locked && ceremonyPlace(c) && <p className="mt-1 font-medium">{ceremonyPlace(c)}</p>}
+                  {!locked && c.venue_address && <p className="text-muted">{c.venue_address}</p>}
+                  {!locked && ceremonyPlace(c) && (
+                    <a className="tap mt-1 inline-block text-sm font-semibold text-brand hover:underline" href={ceremonyMapsUrl(c)} target="_blank" rel="noopener">Open in Maps</a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
           <dl className="grid gap-5 text-[15px] sm:grid-cols-2">
             <div className="card p-5">
               <dt className="eyebrow">When</dt>
@@ -160,6 +179,7 @@ export default async function PublicEventPage({
               </div>
             )}
           </dl>
+          )}
           {!locked && event.description && (
             <div className="mt-10">
               <p className="eyebrow">About</p>
@@ -209,7 +229,7 @@ export default async function PublicEventPage({
                 <p className="mt-1 inline-flex rounded-full bg-gold-soft px-3 py-1 text-xs font-bold text-gold">Only {spotsLeft} spots left</p>
               )}
               <div className="mt-5">
-                <RegisterForm eventId={event.id} ticketTypes={ticketTypes} questions={questions} feeMode={event.fee_mode} invite={formInvite} />
+                <RegisterForm eventId={event.id} ticketTypes={ticketTypes} questions={questions} feeMode={event.fee_mode} invite={formInvite} ceremonies={formCeremonies} />
               </div>
             </>
           )}

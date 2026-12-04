@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { loadCeremonies } from "@/lib/ceremonies";
 import { env } from "@/lib/env";
 import { formatEventDate, formatNaira, formatPhone, isLongTitle } from "@/lib/format";
 import { getEventAccess } from "@/lib/workspace";
@@ -21,6 +22,7 @@ type Guest = {
   created_at: string;
   ticket_types: { name: string } | null;
   tickets: { code: string; checked_in_at: string | null } | null;
+  registration_ceremonies: { ceremony_id: string }[];
 };
 
 export default async function EventPage({
@@ -42,7 +44,7 @@ export default async function EventPage({
 
   const { data } = await supabase
     .from("registrations")
-    .select("id, full_name, phone, email, answers, status, amount_kobo, fee_kobo, created_at, ticket_types(name), tickets(code, checked_in_at)")
+    .select("id, full_name, phone, email, answers, status, amount_kobo, fee_kobo, created_at, ticket_types(name), tickets(code, checked_in_at), registration_ceremonies(ceremony_id)")
     .eq("event_id", id)
     .neq("status", "cancelled")
     .order("created_at", { ascending: false })
@@ -53,6 +55,18 @@ export default async function EventPage({
   const checkedIn = confirmed.filter((g) => g.tickets?.checked_in_at).length;
   const netKobo = confirmed.reduce((sum, g) => sum + g.amount_kobo - g.fee_kobo, 0);
   const publicUrl = `${env.appUrl()}/e/${event.slug}`;
+
+  // Multi-part events: who's coming to, and who has reached, each ceremony
+  const ceremonies = await loadCeremonies(supabase, event.id);
+  const { data: ceremonyCheckIns } = ceremonies.length
+    ? await supabase.from("ceremony_check_ins").select("ceremony_id, override").in("ceremony_id", ceremonies.map((c) => c.id))
+    : { data: [] as { ceremony_id: string; override: boolean }[] };
+  const ceremonyName = new Map(ceremonies.map((c) => [c.id, c.name]));
+  // "Traditional · Church" for a guest who chose some ceremonies; nothing when they chose them all
+  const chosenNames = (g: Guest) =>
+    ceremonies.length > 1 && g.registration_ceremonies.length < ceremonies.length
+      ? ceremonies.filter((c) => g.registration_ceremonies.some((rc) => rc.ceremony_id === c.id)).map((c) => ceremonyName.get(c.id)).join(" · ") || "No ceremonies"
+      : null;
   const bind = (status: "draft" | "published" | "cancelled") => setEventStatus.bind(null, event.id, status);
 
   return (
@@ -80,6 +94,7 @@ export default async function EventPage({
           {canManage && <Link href={`/dashboard/events/${event.id}/invitations`} className="btn-ghost">Invitations</Link>}
           {canManage && <Link href={`/dashboard/events/${event.id}/gate`} className="btn-ghost">Gate links</Link>}
           <Link href={`/dashboard/events/${event.id}/tasks`} className="btn-ghost">Plan</Link>
+          {canManage && <Link href={`/dashboard/events/${event.id}/ceremonies`} className="btn-ghost">Ceremonies</Link>}
           {canManage && event.kind === "wedding" && <Link href={`/dashboard/events/${event.id}/wedding`} className="btn-ghost">Couple&apos;s page</Link>}
           {canManage && <a href={`/dashboard/events/${event.id}/guests.csv`} className="btn-ghost">Export CSV</a>}
           {canManage && event.status !== "published" && event.status !== "cancelled" && (
@@ -116,6 +131,32 @@ export default async function EventPage({
         {canManage && <Stat label="Your earnings" value={formatNaira(netKobo)} hint="After booking fees" />}
       </section>
 
+      {ceremonies.length > 0 && (
+        <section className="card mt-6 overflow-hidden">
+          <h2 className="border-b border-line p-4 font-semibold">Ceremonies</h2>
+          <ul className="divide-y divide-line">
+            {ceremonies.map((c) => {
+              const coming = confirmed.filter((g) => g.registration_ceremonies.some((rc) => rc.ceremony_id === c.id)).length;
+              const here = (ceremonyCheckIns ?? []).filter((k) => k.ceremony_id === c.id);
+              const inside = here.length;
+              const overrides = here.filter((k) => k.override).length;
+              return (
+                <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{c.name}</span>
+                    <span className="block text-muted">{formatEventDate(c.starts_at)}</span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="font-semibold">{inside}</span> of {coming} checked in
+                    {overrides > 0 && <span className="block text-xs text-gold">{overrides} let in anyway</span>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       <section className="card mt-6 overflow-hidden">
         <div className="flex items-center justify-between border-b border-line p-4">
           <h2 className="font-semibold">Guests</h2>
@@ -140,6 +181,7 @@ export default async function EventPage({
                   {g.tickets && <span className="ml-2 font-mono text-xs text-muted">{g.tickets.code}</span>}
                   {canManage && g.amount_kobo > 0 && <span className="ml-2 text-muted">{formatNaira(g.amount_kobo)}</span>}
                 </p>
+                {chosenNames(g) && <p className="mt-0.5 text-sm font-medium text-gold">{chosenNames(g)}</p>}
                 {Object.entries(g.answers ?? {}).map(([q, a]) => (
                   <p key={q} className="mt-0.5 text-sm text-muted"><span className="text-ink">{a}</span> <span className="text-xs">— {q}</span></p>
                 ))}
@@ -168,6 +210,7 @@ export default async function EventPage({
                       <p>{g.ticket_types?.name}</p>
                       {g.tickets && <p className="font-mono text-xs text-muted">{g.tickets.code}</p>}
                       {canManage && g.amount_kobo > 0 && <p className="text-muted">{formatNaira(g.amount_kobo)}</p>}
+                      {chosenNames(g) && <p className="font-medium text-gold">{chosenNames(g)}</p>}
                     </td>
                     <td className="px-4 py-3 text-muted">
                       {Object.entries(g.answers ?? {}).map(([q, a]) => (

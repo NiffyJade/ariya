@@ -6,6 +6,8 @@ import type { CheckinResult } from "./offline-roster";
 // Shape returned by the check_in / gate_check_in SQL functions
 type CheckinRow = {
   ok: boolean;
+  reason?: string;
+  ceremonies?: string[];
   already_checked_in: boolean;
   checked_in_at: string;
   code: string;
@@ -15,6 +17,7 @@ type CheckinRow = {
 
 export function toCheckinResult(data: unknown, opts: { maskPhone?: boolean } = {}): CheckinResult {
   const r = data as CheckinRow;
+  if (r?.reason === "WRONG_CEREMONY") return { ok: false, reason: "WRONG_CEREMONY", code: r.code, guest: { name: r.guest.name }, ceremonies: r.ceremonies ?? [] };
   if (!r?.ok) return { ok: false, reason: "NOT_FOUND" };
   return {
     ok: true,

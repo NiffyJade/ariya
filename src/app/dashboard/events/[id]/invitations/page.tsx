@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { loadCeremonies } from "@/lib/ceremonies";
 import { env } from "@/lib/env";
 import { formatEventDate, formatPhone } from "@/lib/format";
 import { getEventAccess } from "@/lib/workspace";
@@ -31,11 +32,21 @@ export default async function InvitationsPage({ params }: { params: Promise<{ id
   const { data: event } = await supabase.from("events").select("id, title, slug, starts_at, invite_only").eq("id", id).single();
   if (!event) notFound();
   const [{ data: invitations }, { data: regs }] = await Promise.all([
-    supabase.from("invitations").select("id, token, name, phone, seats, revoked_at, created_at").eq("event_id", id).order("created_at", { ascending: false }),
+    supabase.from("invitations").select("id, token, name, phone, seats, revoked_at, created_at, ceremony_ids").eq("event_id", id).order("created_at", { ascending: false }),
     supabase.from("registrations").select("invitation_id, status, created_at").eq("event_id", id).not("invitation_id", "is", null),
   ]);
 
   const taken = placesTaken(regs ?? []);
+  const ceremonies = await loadCeremonies(supabase, event.id);
+  const ceremonyOptions = ceremonies.map((c) => ({ id: c.id, name: c.name }));
+  // An invitation naming some ceremonies: their names, and the date of the first one it covers
+  const coverage = (ids: string[] | null) => {
+    const covered = ids && ceremonies.length ? ceremonies.filter((c) => ids.includes(c.id)) : [];
+    return {
+      invitedTo: covered.length ? covered.map((c) => c.name).join(" · ") : null,
+      when: formatEventDate(covered[0]?.starts_at ?? event.starts_at),
+    };
+  };
   const rows: InvitationRow[] = (invitations ?? []).map((i) => ({
     id: i.id,
     name: i.name,
@@ -45,6 +56,8 @@ export default async function InvitationsPage({ params }: { params: Promise<{ id
     taken: taken.get(i.id) ?? 0,
     revoked: !!i.revoked_at,
     url: `${env.appUrl()}/e/${event.slug}?invite=${i.token}`,
+    ceremonyIds: (i.ceremony_ids as string[] | null) ?? null,
+    ...coverage((i.ceremony_ids as string[] | null) ?? null),
   }));
   const live = rows.filter((r) => !r.revoked);
   const people = live.reduce((n, r) => n + r.seats, 0);
@@ -89,7 +102,7 @@ export default async function InvitationsPage({ params }: { params: Promise<{ id
 
       <section className="card mt-6 p-5">
         <h2 className="mb-3 font-semibold">Add guests</h2>
-        <AddInvitationsForm eventId={event.id} />
+        <AddInvitationsForm eventId={event.id} ceremonies={ceremonyOptions} />
       </section>
 
       <section className="card mt-6 overflow-hidden">
@@ -100,7 +113,7 @@ export default async function InvitationsPage({ params }: { params: Promise<{ id
         {!rows.length ? (
           <p className="p-6 text-center text-sm text-muted">No guests yet. Add them above, then send each one their link on WhatsApp.</p>
         ) : (
-          <InvitationList eventId={event.id} eventTitle={event.title} when={formatEventDate(event.starts_at)} rows={rows} />
+          <InvitationList eventId={event.id} eventTitle={event.title} rows={rows} ceremonies={ceremonyOptions} />
         )}
       </section>
     </div>

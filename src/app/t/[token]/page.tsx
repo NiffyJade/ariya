@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
 import { Logo } from "@/components/Logo";
+import { ceremonyPlace, ceremonyTime, type Ceremony } from "@/lib/ceremonies";
 import { env } from "@/lib/env";
 import { formatEventDate, formatNaira, whatsappShareUrl, isLongTitle } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -15,6 +16,7 @@ type TicketRow = {
   token: string;
   checked_in_at: string | null;
   registrations: {
+    id: string;
     full_name: string;
     amount_kobo: number;
     status: string;
@@ -36,7 +38,7 @@ export default async function TicketPage({
   const admin = createAdminClient();
   const { data } = await admin
     .from("tickets")
-    .select("code, token, checked_in_at, registrations(full_name, amount_kobo, status, ticket_types(name)), events(title, slug, starts_at, venue_name, venue_address, city, status)")
+    .select("code, token, checked_in_at, registrations(id, full_name, amount_kobo, status, ticket_types(name)), events(title, slug, starts_at, venue_name, venue_address, city, status)")
     .eq("token", token)
     .maybeSingle();
   const ticket = data as unknown as TicketRow | null;
@@ -46,6 +48,15 @@ export default async function TicketPage({
   const qrSvg = await QRCode.toString(ticketUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#0f1a14", light: "#ffffff" } });
   const { events: event, registrations: reg } = ticket;
   const cancelled = event.status === "cancelled" || reg.status === "cancelled";
+  // Multi-part events: the ceremonies this guest chose, in order
+  const { data: chosen } = await admin
+    .from("registration_ceremonies")
+    .select("event_ceremonies(id, name, starts_at, ends_at, venue_name, venue_address, city)")
+    .eq("registration_id", reg.id);
+  const ceremonies = ((chosen ?? []) as unknown as { event_ceremonies: Ceremony | null }[])
+    .map((c) => c.event_ceremonies)
+    .filter((c): c is Ceremony => !!c)
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
 
   return (
     <main className="mx-auto max-w-sm px-4 py-8">
@@ -63,8 +74,22 @@ export default async function TicketPage({
           <div aria-hidden="true" className="absolute -right-10 -top-10 size-40 rounded-full border border-champagne/20" />
           <p className="eyebrow !text-champagne">{reg.ticket_types?.name ?? "Ticket"}</p>
           <h1 className={`relative mt-2 text-balance leading-tight text-paper ${isLongTitle(event.title) ? "text-2xl" : "text-3xl"}`}>{event.title}</h1>
-          <p className="mt-3 text-sm text-paper/80">{formatEventDate(event.starts_at)}</p>
-          {(event.venue_name || event.city) && <p className="text-sm text-paper/60">{[event.venue_name, event.city].filter(Boolean).join(", ")}</p>}
+          {ceremonies.length > 0 ? (
+            <ul className="relative mt-4 space-y-3">
+              {ceremonies.map((c) => (
+                <li key={c.id}>
+                  <p className="text-sm font-semibold text-champagne">{c.name}</p>
+                  <p className="text-sm text-paper/80">{ceremonyTime(c)}</p>
+                  {ceremonyPlace(c) && <p className="text-sm text-paper/60">{ceremonyPlace(c)}</p>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <>
+              <p className="mt-3 text-sm text-paper/80">{formatEventDate(event.starts_at)}</p>
+              {(event.venue_name || event.city) && <p className="text-sm text-paper/60">{[event.venue_name, event.city].filter(Boolean).join(", ")}</p>}
+            </>
+          )}
         </div>
 
         <div className="relative bg-paper">

@@ -24,6 +24,7 @@ export function Scanner({ deps }: { deps: OfflineDeps }) {
   const lastScan = useRef<{ value: string; at: number }>({ value: "", at: 0 });
   const [cameraOn, setCameraOn] = useState(false);
   const [result, setResult] = useState<CheckinResult | null>(null);
+  const lastInput = useRef(""); // what was scanned last, for "Let in anyway"
   const [manual, setManual] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -42,9 +43,10 @@ export function Scanner({ deps }: { deps: OfflineDeps }) {
   }, []);
 
   const submit = useCallback(
-    (value: string) => {
+    (value: string, force = false) => {
+      lastInput.current = value;
       startTransition(async () => {
-        const res = await check(value);
+        const res = await check(value, force);
         setResult(res);
         if ("vibrate" in navigator) navigator.vibrate(res.ok && !res.alreadyCheckedIn ? 80 : [60, 60, 60]);
       });
@@ -129,7 +131,7 @@ export function Scanner({ deps }: { deps: OfflineDeps }) {
       </form>
 
       {pending && <p className="text-center text-sm text-muted">Checking…</p>}
-      {result && !pending && <ResultCard result={result} rosterAt={snapshot.rosterAt} />}
+      {result && !pending && <ResultCard result={result} rosterAt={snapshot.rosterAt} onLetIn={() => submit(lastInput.current, true)} />}
     </div>
   );
 }
@@ -147,13 +149,13 @@ function StatusBar({ snapshot: s, onDismiss }: { snapshot: OfflineSnapshot; onDi
       ) : s.reachable ? (
         <p className="rounded-xl bg-brand-soft p-3 text-sm text-brand-dark" role="status" data-testid="status">
           <strong>Online.</strong>{" "}
-          {s.rosterSize > 0 ? `Guest list on this device: ${plural(s.rosterSize, "guest")}${s.rosterAt ? ` (updated ${clock(s.rosterAt)})` : ""}.` : "Downloading the guest list…"}
-          {s.queued > 0 ? ` Sending ${plural(s.queued, "check-in")}…` : s.rosterSize > 0 ? " Everything is synced." : ""}
+          {s.rosterAt ? `Guest list on this device: ${plural(s.rosterSize, "guest")}${s.rosterAt ? ` (updated ${clock(s.rosterAt)})` : ""}.` : "Downloading the guest list…"}
+          {s.queued > 0 ? ` Sending ${plural(s.queued, "check-in")}…` : s.rosterAt ? " Everything is synced." : ""}
         </p>
       ) : (
         <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="status" data-testid="status">
           <strong>Offline.</strong>{" "}
-          {s.rosterSize > 0
+          {s.rosterAt
             ? `Checking guests in from the list on this device (${plural(s.rosterSize, "guest")}${s.rosterAt ? `, updated ${clock(s.rosterAt)}` : ""}).`
             : "There is no guest list on this device yet. Connect to the internet once to download it."}
           {s.queued > 0 && ` ${plural(s.queued, "check-in")} will be sent when you're back online.`}
@@ -177,7 +179,21 @@ function StatusBar({ snapshot: s, onDismiss }: { snapshot: OfflineSnapshot; onDi
   );
 }
 
-function ResultCard({ result, rosterAt }: { result: CheckinResult; rosterAt: string | null }) {
+function ResultCard({ result, rosterAt, onLetIn }: { result: CheckinResult; rosterAt: string | null; onLetIn: () => void }) {
+  if (!result.ok && result.reason === "WRONG_CEREMONY") {
+    return (
+      <div className="rounded-xl bg-danger p-5 text-white">
+        <p className="text-sm font-semibold uppercase tracking-wide opacity-90">Not for this ceremony</p>
+        <p className="text-2xl font-bold">{result.guest.name}</p>
+        <p className="text-sm opacity-90">
+          <span className="font-mono">{result.code}</span> · registered for {result.ceremonies.length ? result.ceremonies.join(", ") : "other ceremonies"}
+        </p>
+        <button type="button" onClick={onLetIn} className="mt-4 w-full rounded-xl bg-white/15 px-4 py-3 text-[15px] font-semibold ring-1 ring-white/40 transition hover:bg-white/25">
+          Let in anyway
+        </button>
+      </div>
+    );
+  }
   if (!result.ok) {
     const title = { NOT_FOUND: "Ticket not found", NOT_ON_DEVICE: "Not on this device's list", FORBIDDEN: "No access", ERROR: "Couldn't check in" }[result.reason];
     const detail = {

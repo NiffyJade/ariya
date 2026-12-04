@@ -1210,6 +1210,176 @@ await test("invite-only: the event and its invitations stay out of the public AP
   await expectError(`insert into public.invitations (event_id, name, phone) values ($1, 'Bad phone', '0803')`, [invEvent], "check constraint");
 });
 
+// --- Ceremonies -----------------------------------------------------------------
+let cerEvent, cerType, trad, church, recep, cerAda, cerObi, cerCode;
+await test("ceremonies: owners add them, the event's start and end follow them, staff read, strangers see nothing", async () => {
+  await db.exec("reset role");
+  cerEvent = (await one(`insert into public.events (org_id, slug, title, kind, starts_at, status) values ($1, 'three-part-wedding-ce11', 'Three-part Wedding', 'wedding', now() + interval '40 days', 'published') returning id`, [org.id])).id;
+  cerType = (await one(`insert into public.ticket_types (event_id, name) values ($1, 'Guest') returning id`, [cerEvent])).id;
+  await asUser(owner);
+  trad = (await one(`insert into public.event_ceremonies (event_id, name, starts_at, venue_name) values ($1, 'Traditional', now() + interval '10 days', 'Family compound') returning id`, [cerEvent])).id;
+  church = (await one(`insert into public.event_ceremonies (event_id, name, starts_at, ends_at) values ($1, 'Church', now() + interval '11 days', now() + interval '11 days 2 hours') returning id`, [cerEvent])).id;
+  recep = (await one(`insert into public.event_ceremonies (event_id, name, starts_at, ends_at, venue_name) values ($1, 'Reception', now() + interval '11 days 4 hours', now() + interval '11 days 9 hours', 'Eko Hotel') returning id`, [cerEvent])).id;
+  await db.exec("reset role");
+  const t = await one(`select e.starts_at = (select starts_at from public.event_ceremonies where id = $2) as s, e.ends_at = (select ends_at from public.event_ceremonies where id = $3) as e from public.events e where e.id = $1`, [cerEvent, trad, recep]);
+  assert(t.s && t.e, `event times didn't follow the ceremonies: ${JSON.stringify(t)}`);
+  await asUser(staff);
+  assert((await db.query(`select id from public.event_ceremonies where event_id = $1`, [cerEvent])).rows.length === 3, "staff can't see ceremonies (they need them at the gate)");
+  await expectError(`insert into public.event_ceremonies (event_id, name, starts_at) values ($1, 'Staff party', now())`, [cerEvent], "row-level security");
+  await db.exec("reset role");
+  await asUser(stranger);
+  assert((await db.query(`select id from public.event_ceremonies where event_id = $1`, [cerEvent])).rows.length === 0, "a stranger can read ceremonies");
+  await db.exec("reset role");
+  await db.exec("set role anon");
+  assert((await db.query(`select 1 from public.event_ceremonies`)).rows.length === 0, "anon can read ceremonies");
+});
+
+await test("ceremonies: guests choose which they attend; none named means all; another event's ceremony is refused", async () => {
+  await db.exec("reset role");
+  const ada = (await one(`select public.create_registration($1, $2, 'Ada Obi', '+2348031110001', '', '{}', 0, 0, null, $3) as r`, [cerEvent, cerType, [trad]])).r;
+  cerAda = ada.registration_id;
+  cerCode = (await one(`select code from public.tickets where registration_id = $1`, [cerAda])).code;
+  const obi = (await one(`select public.create_registration($1, $2, 'Obi Ada', '+2348031110002', '', '{}', 0, 0) as r`, [cerEvent, cerType])).r;
+  cerObi = obi.registration_id;
+  const chose = async (reg) => (await db.query(`select ceremony_id from public.registration_ceremonies where registration_id = $1`, [reg])).rows.map((r) => r.ceremony_id).sort();
+  assert(JSON.stringify(await chose(cerAda)) === JSON.stringify([trad]), "Ada's single choice wasn't kept");
+  assert((await chose(cerObi)).length === 3, "no choice should mean every ceremony");
+  const otherEvent = (await one(`insert into public.events (org_id, slug, title, starts_at) values ($1, 'other-wedding-ce22', 'Other Wedding', now() + interval '5 days') returning id`, [org.id])).id;
+  const otherCer = (await one(`insert into public.event_ceremonies (event_id, name, starts_at) values ($1, 'Elsewhere', now() + interval '5 days') returning id`, [otherEvent])).id;
+  await expectError(`select public.create_registration($1, $2, 'Mix', '+2348031110003', '', '{}', 0, 0, null, $3)`, [cerEvent, cerType, [trad, otherCer]], "CEREMONY_INVALID");
+  await expectError(`select public.create_registration($1, $2, 'Plain', '+2348031110004', '', '{}', 0, 0, null, $3)`, [freeEvent, freeType, [trad]], "CEREMONY_INVALID");
+  await db.query(`delete from public.events where id = $1`, [otherEvent]);
+});
+
+await test("ceremonies: the gate checks in per ceremony, refuses guests who didn't choose it, and the ticket records the first", async () => {
+  await db.exec("reset role");
+  await asUser(staff);
+  await expectError(`select public.check_in($1, $2)`, [cerEvent, cerCode], "CEREMONY_REQUIRED");
+  const first = (await one(`select public.check_in($1, $2, $3) as r`, [cerEvent, cerCode, trad])).r;
+  assert(first.ok && !first.already_checked_in && first.guest.name === "Ada Obi", JSON.stringify(first));
+  const again = (await one(`select public.check_in($1, $2, $3) as r`, [cerEvent, cerCode, trad])).r;
+  assert(again.ok && again.already_checked_in, "second scan at the same ceremony wasn't reported as already in");
+  const wrong = (await one(`select public.check_in($1, $2, $3) as r`, [cerEvent, cerCode, recep])).r;
+  assert(!wrong.ok && wrong.reason === "WRONG_CEREMONY" && JSON.stringify(wrong.ceremonies) === '["Traditional"]' && wrong.guest.name === "Ada Obi", JSON.stringify(wrong));
+  await db.exec("reset role");
+  const tk = await one(`select checked_in_at is not null as yes from public.tickets where registration_id = $1`, [cerAda]);
+  assert(tk.yes, "the ticket didn't record the guest's first check-in");
+  await asUser(staff);
+  await expectError(`select public.check_in($1, $2, $3)`, [cerEvent, cerCode, planEvent], "CEREMONY_INVALID"); // not one of this event's ceremonies
+});
+
+await test("ceremonies: offline lists are per ceremony, and queued scans sync per ceremony", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  const tradList = (await one(`select public.event_roster($1, $2) as r`, [cerEvent, trad])).r;
+  const recepList = (await one(`select public.event_roster($1, $2) as r`, [cerEvent, recep])).r;
+  // Every guest is on each ceremony's list, marked with whether they chose it, so an offline gate can still decide
+  const allowed = (list) => list.filter((g) => g.allowed).map((g) => g.name);
+  assert(tradList.length === 2 && recepList.length === 2 && JSON.stringify(allowed(recepList)) === '["Obi Ada"]', `trad ${tradList.length}, reception allowed ${JSON.stringify(allowed(recepList))}`);
+  assert(JSON.stringify(recepList.find((g) => g.name === "Ada Obi").ceremonies) === '["Traditional"]', "list doesn't say which ceremonies a guest chose");
+  assert(tradList.find((g) => g.name === "Ada Obi").checked_in_at && !recepList.find((g) => g.name === "Obi Ada").checked_in_at, "check-in times aren't per ceremony");
+  await expectError(`select public.event_roster($1)`, [cerEvent], "CEREMONY_REQUIRED");
+  const obiToken = (await one(`select token from public.tickets where registration_id = $1`, [cerObi])).token;
+  const adaToken = (await one(`select token from public.tickets where registration_id = $1`, [cerAda])).token;
+  const items = JSON.stringify([{ lookup: obiToken, at: new Date().toISOString() }, { lookup: adaToken, at: new Date().toISOString() }]);
+  const res = (await one(`select public.sync_check_ins($1, $2::jsonb, $3) as r`, [cerEvent, items, recep])).r;
+  assert(res[0].status === "CHECKED_IN" && res[1].status === "NOT_FOUND", JSON.stringify(res.map((r) => r.status)));
+  const res2 = (await one(`select public.sync_check_ins($1, $2::jsonb, $3) as r`, [cerEvent, items, recep])).r;
+  assert(res2[0].status === "ALREADY", "a repeated sync wasn't reported as already");
+  // A gate link, created the way the app does (as the owner), scanning for the church service
+  await db.exec("reset role");
+  await asUser(owner);
+  const link = (await one(`select (public.create_gate_link($1, 'Church door')).token as token`, [cerEvent])).token;
+  await db.exec("reset role");
+  const gate = (await one(`select public.gate_check_in($1, $2, $3) as r`, [link, cerCode, church])).r;
+  assert(!gate.ok && gate.reason === "WRONG_CEREMONY", "gate link let a trad-only guest into church");
+  const gateRoster = (await one(`select public.gate_roster($1, $2) as r`, [link, church])).r;
+  assert(gateRoster.length === 2 && JSON.stringify(gateRoster.filter((g) => g.allowed).map((g) => g.name)) === '["Obi Ada"]' && gateRoster.every((g) => g.phone.startsWith("••••")), "gate roster for church is wrong or unmasked");
+});
+
+await test("ceremonies: guests who registered before a ceremony was added count as attending it", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  const late = (await one(`insert into public.event_ceremonies (event_id, name, starts_at) values ($1, 'Thanksgiving', now() + interval '12 days') returning id`, [cerEvent])).id;
+  await db.exec("reset role");
+  const n = (await one(`select count(*)::int n from public.registration_ceremonies where ceremony_id = $1`, [late])).n;
+  assert(n === 2, `existing guests enrolled in the new ceremony: ${n}`);
+  await db.query(`delete from public.event_ceremonies where id = $1`, [late]);
+});
+
+await test("ceremonies: removing one removes its choices and check-ins; the event keeps working", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  await db.query(`delete from public.event_ceremonies where id = $1`, [recep]);
+  await db.exec("reset role");
+  const left = await one(`select (select count(*)::int from public.registration_ceremonies where ceremony_id = $1) c, (select count(*)::int from public.ceremony_check_ins where ceremony_id = $1) k`, [recep]);
+  assert(left.c === 0 && left.k === 0, JSON.stringify(left));
+  const ev = await one(`select ends_at = (select ends_at from public.event_ceremonies where id = $2) as e from public.events where id = $1`, [cerEvent, church]);
+  assert(ev.e, "event end didn't move back to the last remaining ceremony");
+});
+
+// --- Ceremony follow-ups ----------------------------------------------------------
+let fuEvent, fuType, fuA, fuB, fuOnlyB, fuAll;
+await test("invitations can cover only some ceremonies; guests on them can't choose others", async () => {
+  await db.exec("reset role");
+  fuEvent = (await one(`insert into public.events (org_id, slug, title, kind, starts_at, status, invite_only) values ($1, 'private-two-part-fu33', 'Private Two-part', 'wedding', now() + interval '25 days', 'published', true) returning id`, [org.id])).id;
+  fuType = (await one(`insert into public.ticket_types (event_id, name) values ($1, 'Guest') returning id`, [fuEvent])).id;
+  fuA = (await one(`insert into public.event_ceremonies (event_id, name, starts_at) values ($1, 'Trad', now() + interval '20 days') returning id`, [fuEvent])).id;
+  fuB = (await one(`insert into public.event_ceremonies (event_id, name, starts_at) values ($1, 'Reception', now() + interval '21 days') returning id`, [fuEvent])).id;
+  fuOnlyB = await one(`insert into public.invitations (event_id, name, seats, ceremony_ids) values ($1, 'Reception friend', 3, $2) returning id, token`, [fuEvent, [fuB]]);
+  fuAll = await one(`insert into public.invitations (event_id, name) values ($1, 'Family') returning id, token`, [fuEvent]);
+  const reg = (name, phone, token, cers) => one(`select public.create_registration($1, $2, $3, $4, '', '{}', 0, 0, $5, $6) as r`, [fuEvent, fuType, name, phone, token, cers]).then((x) => x.r);
+  const chose = async (r) => (await db.query(`select ceremony_id from public.registration_ceremonies where registration_id = $1`, [r.registration_id])).rows.map((x) => x.ceremony_id);
+  const friend = await reg("Friend One", "+2348032220001", fuOnlyB.token, null);
+  assert(JSON.stringify(await chose(friend)) === JSON.stringify([fuB]), "a reception-only invitation defaulted to more than the reception");
+  await expectError(`select public.create_registration($1, $2, 'Friend Two', '+2348032220002', '', '{}', 0, 0, $3, $4)`, [fuEvent, fuType, fuOnlyB.token, [fuA]], "CEREMONY_INVALID");
+  await expectError(`select public.create_registration($1, $2, 'Friend Two', '+2348032220002', '', '{}', 0, 0, $3, $4)`, [fuEvent, fuType, fuOnlyB.token, [fuA, fuB]], "CEREMONY_INVALID");
+  const fam = await reg("Family One", "+2348032220003", fuAll.token, null);
+  assert((await chose(fam)).length === 2, "an unrestricted invitation should cover every ceremony");
+});
+
+await test("a ceremony added later skips guests whose invitation names its ceremonies; removing one updates invitations", async () => {
+  await db.exec("reset role");
+  const extra = (await one(`insert into public.event_ceremonies (event_id, name, starts_at) values ($1, 'Thanksgiving', now() + interval '22 days') returning id`, [fuEvent])).id;
+  const enrolled = (await db.query(`select r.full_name from public.registration_ceremonies rc join public.registrations r on r.id = rc.registration_id where rc.ceremony_id = $1`, [extra])).rows.map((x) => x.full_name);
+  assert(JSON.stringify(enrolled) === '["Family One"]', `enrolled in the new ceremony: ${JSON.stringify(enrolled)}`);
+  await db.query(`delete from public.event_ceremonies where id = $1`, [fuB]);
+  const left = (await one(`select ceremony_ids from public.invitations where id = $1`, [fuOnlyB.id])).ceremony_ids;
+  assert(Array.isArray(left) && left.length === 0, `invitation still names a removed ceremony: ${JSON.stringify(left)}`);
+  await expectError(`select public.create_registration($1, $2, 'Friend Three', '+2348032220004', '', '{}', 0, 0, $3)`, [fuEvent, fuType, fuOnlyB.token], "INVITE_NO_CEREMONIES");
+});
+
+await test("let in anyway: the gate can admit a guest to a ceremony they didn't choose, online or from an offline queue", async () => {
+  await db.exec("reset role");
+  await asUser(staff);
+  const forced = (await one(`select public.check_in($1, $2, $3, true) as r`, [cerEvent, cerCode, church])).r;
+  assert(forced.ok && !forced.already_checked_in, JSON.stringify(forced));
+  await db.exec("reset role");
+  const k = await one(`select override from public.ceremony_check_ins k join public.tickets t on t.id = k.ticket_id where t.code = $1 and k.ceremony_id = $2`, [cerCode, church]);
+  assert(k?.override === true, "an override wasn't recorded as one");
+  assert((await one(`select count(*)::int n from public.registration_ceremonies where registration_id = $1 and ceremony_id = $2`, [cerAda, church])).n === 1, "a guest let in anyway wasn't added to the ceremony");
+  // Offline: a forced scan arriving in a queued batch
+  const late = (await one(`insert into public.event_ceremonies (event_id, name, starts_at) values ($1, 'Afterparty', now() + interval '12 days') returning id`, [cerEvent])).id;
+  await db.query(`delete from public.registration_ceremonies where ceremony_id = $1 and registration_id = $2`, [late, cerAda]);
+  const adaToken = (await one(`select token from public.tickets where registration_id = $1`, [cerAda])).token;
+  await asUser(owner);
+  const plain = (await one(`select public.sync_check_ins($1, $2::jsonb, $3) as r`, [cerEvent, JSON.stringify([{ lookup: adaToken, at: new Date().toISOString() }]), late])).r;
+  const force = (await one(`select public.sync_check_ins($1, $2::jsonb, $3) as r`, [cerEvent, JSON.stringify([{ lookup: adaToken, at: new Date().toISOString(), force: true }]), late])).r;
+  assert(plain[0].status === "NOT_FOUND" && force[0].status === "CHECKED_IN", `${plain[0].status} / ${force[0].status}`);
+  await db.exec("reset role");
+  await db.query(`delete from public.event_ceremonies where id = $1`, [late]);
+});
+
+await test("message blasts can target one ceremony's guests, and who has or hasn't arrived there", async () => {
+  await db.exec("reset role");
+  const count = async (seg) => (await one(`select count(*)::int n from public.blast_recipients($1, 'sms', $2::jsonb)`, [cerEvent, JSON.stringify(seg)])).n;
+  assert((await count({})) === 2, "whole event");
+  assert((await count({ ceremony_id: trad })) === 2, "trad: both chose it");
+  assert((await count({ ceremony_id: church })) === 2, "church: Obi chose it, Ada was let in anyway");
+  assert((await count({ ceremony_id: trad, status: "checked_in" })) === 1, "trad: only Ada arrived");
+  assert((await count({ ceremony_id: trad, status: "not_checked_in" })) === 1, "trad: Obi hasn't arrived");
+});
+
 await test("an organizer who checked in guests, sent a blast and requested a payout can be deleted", async () => {
   await db.exec("reset role");
   // owner has checked a guest in, created a blast, and requested a payout in the tests above

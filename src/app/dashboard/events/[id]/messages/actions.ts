@@ -13,6 +13,7 @@ const blastSchema = z.object({
   segment: z.object({
     status: z.enum(["confirmed", "checked_in", "not_checked_in", "pending"]),
     ticket_type_id: z.string().uuid().optional(),
+    ceremony_id: z.string().uuid().optional(), // multi-part events: guests who chose this ceremony
     answer: z.object({ label: z.string().min(1), value: z.string().min(1) }).optional(),
   }),
 });

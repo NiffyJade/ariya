@@ -15,12 +15,13 @@ function smsSegments(body: string) {
   return { unicode, segments: len <= 160 ? 1 : Math.ceil(len / 153) };
 }
 
-export function Composer({ eventId, ticketTypes, questions }: { eventId: string; ticketTypes: Option[]; questions: SelectQuestion[] }) {
+export function Composer({ eventId, ticketTypes, questions, ceremonies = [] }: { eventId: string; ticketTypes: Option[]; questions: SelectQuestion[]; ceremonies?: Option[] }) {
   const [channel, setChannel] = useState<"sms" | "email">("sms");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [status, setStatus] = useState<BlastInput["segment"]["status"]>("confirmed");
   const [ticketTypeId, setTicketTypeId] = useState("");
+  const [ceremonyId, setCeremonyId] = useState("");
   const [answer, setAnswer] = useState(""); // "label\u0000value"
   const [preview, setPreview] = useState<Preview | null>(null);
   const [result, setResult] = useState<string | null>(null);
@@ -35,10 +36,11 @@ export function Composer({ eventId, ticketTypes, questions }: { eventId: string;
       segment: {
         status,
         ...(ticketTypeId ? { ticket_type_id: ticketTypeId } : {}),
+        ...(ceremonyId ? { ceremony_id: ceremonyId } : {}),
         ...(label && value ? { answer: { label, value } } : {}),
       },
     };
-  }, [channel, subject, body, status, ticketTypeId, answer]);
+  }, [channel, subject, body, status, ticketTypeId, ceremonyId, answer]);
 
   // Any change invalidates the last preview
   const change = <T,>(setter: (v: T) => void) => (v: T) => {
@@ -60,13 +62,22 @@ export function Composer({ eventId, ticketTypes, questions }: { eventId: string;
         ))}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className={`grid gap-3 ${ceremonies.length ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+        {ceremonies.length > 0 && (
+          <div>
+            <label className="label" htmlFor="ceremony">Ceremony</label>
+            <select className="field" id="ceremony" value={ceremonyId} onChange={(e) => change(setCeremonyId)(e.target.value)}>
+              <option value="">Whole event</option>
+              {ceremonies.map((c) => <option key={c.id} value={c.id}>Guests coming to the {c.name}</option>)}
+            </select>
+          </div>
+        )}
         <div>
           <label className="label" htmlFor="status">Send to</label>
           <select className="field" id="status" value={status} onChange={(e) => change(setStatus)(e.target.value as typeof status)}>
             <option value="confirmed">All confirmed guests</option>
-            <option value="not_checked_in">Confirmed, not checked in</option>
-            <option value="checked_in">Checked in</option>
+            <option value="not_checked_in">{ceremonyId ? "Confirmed, not checked in there" : "Confirmed, not checked in"}</option>
+            <option value="checked_in">{ceremonyId ? "Checked in there" : "Checked in"}</option>
             <option value="pending">Payment pending</option>
           </select>
         </div>

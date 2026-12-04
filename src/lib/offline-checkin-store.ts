@@ -19,7 +19,7 @@ import {
 
 export type OfflineDeps = {
   scope: string; // separates devices' data per event / gate link
-  checkOnline: (input: string) => Promise<CheckinResult>; // server check for tickets not on the device list
+  checkOnline: (input: string, force?: boolean) => Promise<CheckinResult>; // server check for tickets not on the device list
   fetchRoster: () => Promise<RosterResponse>;
   syncBatch: (items: SyncItem[]) => Promise<SyncResponse>;
 };
@@ -85,7 +85,8 @@ class OfflineCheckinStore {
       reachable: this.reachable,
       syncing: this.syncing,
       queued: this.state.queue.length,
-      rosterSize: this.state.roster.length,
+      // Guests this list is for (multi-part events also carry everyone else, to recognise them at the wrong ceremony)
+      rosterSize: this.state.roster.filter((e) => e.allowed !== false).length,
       rosterAt: this.state.rosterAt,
       conflicts: this.conflicts,
       unknown: this.unknown,
@@ -113,6 +114,19 @@ class OfflineCheckinStore {
   private handleForbidden() {
     this.revoked = true;
     this.commit(wipeRoster(this.state));
+    // A multi-part event keeps one list per ceremony ("gate:<token>:<ceremony>"): access ends for all of them
+    if (!this.storage) return;
+    const family = this.deps.scope.split(":").slice(0, 2).join(":");
+    try {
+      const prefix = `ariya:offline:${family}`;
+      const keys = Array.from({ length: this.storage.length }, (_, i) => this.storage!.key(i)).filter((k): k is string => !!k && k.startsWith(prefix));
+      for (const key of keys) {
+        const scope = key.slice("ariya:offline:".length);
+        if (scope !== this.deps.scope) saveState(this.storage, scope, wipeRoster(loadState(this.storage, scope)));
+      }
+    } catch {
+      // Storage unavailable: nothing more to wipe
+    }
   }
 
   start() {
@@ -156,7 +170,7 @@ class OfflineCheckinStore {
     try {
       while (this.state.queue.length > 0) {
         const batch = this.state.queue.slice(0, BATCH);
-        const res = await withTimeout(this.deps.syncBatch(batch.map((q) => ({ lookup: q.lookup, at: q.at }))), 30_000);
+        const res = await withTimeout(this.deps.syncBatch(batch.map((q) => ({ lookup: q.lookup, at: q.at, ...(q.force ? { force: true } : {}) }))), 30_000);
         this.reachable = true;
         if (!res.ok) {
           if (res.reason === "FORBIDDEN") this.handleForbidden();
@@ -183,15 +197,15 @@ class OfflineCheckinStore {
 
   // Local list first (instant, works offline); the server only for tickets the list doesn't have,
   // such as someone who registered after the list was last downloaded.
-  async check(input: string): Promise<CheckinResult> {
-    const local = checkInLocally(this.state, input, new Date().toISOString());
+  async check(input: string, force = false): Promise<CheckinResult> {
+    const local = checkInLocally(this.state, input, new Date().toISOString(), force);
     if (local.result) {
       this.commit(local.state);
       if (local.result.ok && !local.result.alreadyCheckedIn) void this.syncNow();
       return local.result;
     }
     try {
-      const res = await withTimeout(this.deps.checkOnline(input), 8_000);
+      const res = await withTimeout(this.deps.checkOnline(input, force), 8_000);
       this.reachable = true;
       if (!res.ok && res.reason === "FORBIDDEN") this.handleForbidden();
       else {
@@ -211,5 +225,5 @@ export function useOfflineCheckin(deps: OfflineDeps) {
   const [store] = useState(() => new OfflineCheckinStore(deps));
   useEffect(() => store.start(), [store]);
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
-  return { snapshot, check: (input: string) => store.check(input), dismissNotices: () => store.dismissNotices(), syncNow: () => store.syncNow() };
+  return { snapshot, check: (input: string, force = false) => store.check(input, force), dismissNotices: () => store.dismissNotices(), syncNow: () => store.syncNow() };
 }

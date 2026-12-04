@@ -102,3 +102,11 @@ export function greetingName(fullName: string) {
   const words = fullName.trim().split(/\s+/);
   return words.length > 1 && TITLES.has(words[0].toLowerCase().replace(/\.$/, "")) ? `${words[0]} ${words[1]}` : words[0];
 }
+
+// formatEventDate options for just the time of day: "2:00 pm"
+export const TIME_ONLY: Intl.DateTimeFormatOptions = { weekday: undefined, day: undefined, month: undefined, year: undefined };
+
+// ISO string -> "2026-12-24T16:00" in Lagos time, the value a datetime-local input expects
+export function isoToLagosLocal(iso: string) {
+  return new Date(new Date(iso).getTime() + 3600_000).toISOString().slice(0, 16);
+}

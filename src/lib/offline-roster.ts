@@ -9,16 +9,22 @@ export type RosterEntry = {
   type: string;
   answers: Record<string, string>;
   checked_in_at: string | null;
+  // Multi-part events: whether the guest chose the ceremony this list is for, and which they did choose
+  allowed?: boolean;
+  ceremonies?: string[];
 };
 
 // One scan waiting to be sent. `lookup` is always the ticket token (unambiguous).
-export type QueueItem = { lookup: string; at: string; code: string; name: string };
+// `force` marks a guest let in to a ceremony they didn't choose.
+export type QueueItem = { lookup: string; at: string; code: string; name: string; force?: boolean };
 
 export type OfflineState = { roster: RosterEntry[]; rosterAt: string | null; queue: QueueItem[] };
 
 export type CheckinResult =
   | { ok: true; alreadyCheckedIn: boolean; checkedInAt: string; code: string; guest: { name: string; phone: string }; answers: Record<string, string>; onDevice?: boolean }
-  | { ok: false; reason: "NOT_FOUND" | "FORBIDDEN" | "ERROR" | "NOT_ON_DEVICE" };
+  | { ok: false; reason: "NOT_FOUND" | "FORBIDDEN" | "ERROR" | "NOT_ON_DEVICE" }
+  // Multi-part events: a real ticket, but the guest didn't choose the ceremony this gate is scanning for
+  | { ok: false; reason: "WRONG_CEREMONY"; code: string; guest: { name: string }; ceremonies: string[] };
 
 export type SyncStatus = "CHECKED_IN" | "ALREADY" | "NOT_FOUND";
 export type SyncResult = { lookup: string; status: SyncStatus; code: string | null; checked_in_at: string | null };
@@ -26,7 +32,7 @@ export type SyncResult = { lookup: string; status: SyncStatus; code: string | nu
 // What the server actions return to a gate device
 export type RosterResponse = { ok: true; roster: RosterEntry[] } | { ok: false; reason: "FORBIDDEN" | "ERROR" };
 export type SyncResponse = { ok: true; results: SyncResult[] } | { ok: false; reason: "FORBIDDEN" | "ERROR" };
-export type SyncItem = { lookup: string; at: string };
+export type SyncItem = { lookup: string; at: string; force?: boolean };
 
 export const emptyState = (): OfflineState => ({ roster: [], rosterAt: null, queue: [] });
 
@@ -57,19 +63,24 @@ const toOk = (e: RosterEntry, at: string, already: boolean): CheckinResult => ({
 
 // Check a guest in against the downloaded list. Returns the new state and what to show.
 // `null` means "not on this device's list": the caller should ask the server if it can.
-export function checkInLocally(state: OfflineState, input: string, nowIso: string): { state: OfflineState; result: CheckinResult | null } {
+// A guest who didn't choose this ceremony is turned away unless `force` (the gate let them in anyway).
+export function checkInLocally(state: OfflineState, input: string, nowIso: string, force = false): { state: OfflineState; result: CheckinResult | null } {
   const entry = findEntry(state.roster, extractLookup(input));
   if (!entry) return { state, result: null };
+  const notChosen = entry.allowed === false;
+  if (notChosen && !force) {
+    return { state, result: { ok: false, reason: "WRONG_CEREMONY", code: entry.code, guest: { name: entry.name }, ceremonies: entry.ceremonies ?? [] } };
+  }
   if (entry.checked_in_at) return { state, result: toOk(entry, entry.checked_in_at, true) };
-  const roster = state.roster.map((e) => (e === entry ? { ...e, checked_in_at: nowIso } : e));
-  const queue = [...state.queue, { lookup: entry.token, at: nowIso, code: entry.code, name: entry.name }];
+  const roster = state.roster.map((e) => (e === entry ? { ...e, checked_in_at: nowIso, allowed: true } : e));
+  const queue = [...state.queue, { lookup: entry.token, at: nowIso, code: entry.code, name: entry.name, ...(notChosen ? { force: true } : {}) }];
   return { state: { ...state, roster, queue }, result: toOk(entry, nowIso, false) };
 }
 
 // A freshly downloaded list must not "un-check" scans that haven't reached the server yet.
 export function mergeRoster(state: OfflineState, fresh: RosterEntry[], nowIso: string): OfflineState {
   const pending = new Map(state.queue.map((q) => [q.lookup, q.at]));
-  const roster = fresh.map((e) => (!e.checked_in_at && pending.has(e.token) ? { ...e, checked_in_at: pending.get(e.token)! } : e));
+  const roster = fresh.map((e) => (!e.checked_in_at && pending.has(e.token) ? { ...e, checked_in_at: pending.get(e.token)!, allowed: true } : e));
   return { ...state, roster, rosterAt: nowIso };
 }
 

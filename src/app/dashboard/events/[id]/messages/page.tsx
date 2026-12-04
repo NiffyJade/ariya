@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { loadCeremonies } from "@/lib/ceremonies";
 import { formatEventDate } from "@/lib/format";
 import { getHealth } from "@/lib/health";
 import { getEventAccess } from "@/lib/workspace";
@@ -26,6 +27,7 @@ export default async function MessagesPage({ params }: { params: Promise<{ id: s
   ]);
   if (!event) notFound();
 
+  const ceremonies = await loadCeremonies(supabase, event.id);
   const ticketTypes = [...(event.ticket_types ?? [])].sort((a, b) => a.sort - b.sort).map((t) => ({ id: t.id, name: t.name }));
   const questions = [...(event.questions ?? [])]
     .filter((q) => q.kind === "select" && Array.isArray(q.options) && q.options.length)
@@ -62,7 +64,7 @@ export default async function MessagesPage({ params }: { params: Promise<{ id: s
       {canManage && (
         <section className="card mt-6 p-5">
           <h2 className="mb-4 font-semibold">Send a message</h2>
-          <Composer eventId={event.id} ticketTypes={ticketTypes} questions={questions} />
+          <Composer eventId={event.id} ticketTypes={ticketTypes} questions={questions} ceremonies={ceremonies.map((c) => ({ id: c.id, name: c.name }))} />
         </section>
       )}
 

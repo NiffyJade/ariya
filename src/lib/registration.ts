@@ -27,6 +27,8 @@ const ERRORS: Record<string, string> = {
   INVITE_REQUIRED: "This event is by invitation only. Please use the personal link the host sent you.",
   INVITE_INVALID: "This invitation link isn't valid any more. Please ask the host for a new one.",
   INVITE_PHONE: "This invitation was sent to a different phone number. Please register with the number the host has for you.",
+  CEREMONY_INVALID: "Please choose from this event's ceremonies.",
+  INVITE_NO_CEREMONIES: "This invitation doesn't cover any of the event's ceremonies any more. Please ask the host.",
   INVITE_FULL: "Everyone this invitation covers has already registered. If that includes you, enter the same phone number to get your ticket back.",
 };
 
@@ -59,10 +61,11 @@ export async function registerGuest(eventId: string, form: FormData): Promise<Re
   if (!phone) return { ok: false, error: "Please enter a valid phone number, e.g. 0803 123 4567.", field: "phone" };
 
   const admin = createAdminClient();
-  const [{ data: event }, { data: ticketType }, { data: questions }] = await Promise.all([
+  const [{ data: event }, { data: ticketType }, { data: questions }, { data: ceremonies }] = await Promise.all([
     admin.from("events").select("id, slug, title, fee_mode, status").eq("id", eventId).single(),
     admin.from("ticket_types").select("id, name, price_kobo").eq("id", input.ticketTypeId).eq("event_id", eventId).single(),
     admin.from("questions").select("id, label, kind, options, required").eq("event_id", eventId),
+    admin.from("event_ceremonies").select("id").eq("event_id", eventId),
   ]);
   if (!event || event.status !== "published") return { ok: false, error: ERRORS.EVENT_UNAVAILABLE };
   if (!ticketType) return { ok: false, error: ERRORS.TICKET_TYPE_INVALID, field: "ticketTypeId" };
@@ -77,6 +80,10 @@ export async function registerGuest(eventId: string, form: FormData): Promise<Re
     }
     if (value) answers[q.label] = value.slice(0, 500);
   }
+
+  // Multi-part events: which ceremonies the guest will attend (the database checks they belong to this event)
+  const chosen = [...new Set(form.getAll("ceremony").map(String).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))];
+  if (ceremonies?.length && !chosen.length) return { ok: false, error: "Please choose at least one ceremony you'll attend.", field: "ceremony" };
 
   const paid = ticketType.price_kobo > 0;
   if (paid && !input.email) {
@@ -94,6 +101,7 @@ export async function registerGuest(eventId: string, form: FormData): Promise<Re
     p_amount_kobo: total,
     p_fee_kobo: fee,
     p_invitation: String(form.get("invite") ?? "") || null,
+    p_ceremonies: ceremonies?.length ? chosen : null,
   });
   if (error) {
     const code = Object.keys(ERRORS).find((k) => error.message.includes(k));
