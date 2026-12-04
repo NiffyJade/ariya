@@ -95,6 +95,7 @@ export default async function EventPage({
           {canManage && <Link href={`/dashboard/events/${event.id}/gate`} className="btn-ghost">Gate links</Link>}
           <Link href={`/dashboard/events/${event.id}/tasks`} className="btn-ghost">Plan</Link>
           {canManage && <Link href={`/dashboard/events/${event.id}/ceremonies`} className="btn-ghost">Ceremonies</Link>}
+          <Link href={`/dashboard/events/${event.id}/seating`} className="btn-ghost">Seating</Link>
           {canManage && event.kind === "wedding" && <Link href={`/dashboard/events/${event.id}/wedding`} className="btn-ghost">Couple&apos;s page</Link>}
           {canManage && <a href={`/dashboard/events/${event.id}/guests.csv`} className="btn-ghost">Export CSV</a>}
           {canManage && event.status !== "published" && event.status !== "cancelled" && (

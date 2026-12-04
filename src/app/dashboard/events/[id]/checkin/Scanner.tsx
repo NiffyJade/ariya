@@ -216,6 +216,11 @@ function ResultCard({ result, rosterAt, onLetIn }: { result: CheckinResult; rost
       <p className="text-sm opacity-90">
         {formatPhone(result.guest.phone)} · <span className="font-mono">{result.code}</span>
       </p>
+      {result.seat && (
+        <p className="mt-3 rounded-xl bg-white/15 px-4 py-3 text-lg font-bold ring-1 ring-white/30" data-testid="seat">
+          {result.seat.table} · Seat {result.seat.seat}
+        </p>
+      )}
       {result.alreadyCheckedIn && <p className="mt-2 text-sm font-medium">First scanned {formatEventDate(result.checkedInAt, { weekday: undefined, year: undefined })}</p>}
       {Object.entries(result.answers).length > 0 && (
         <ul className="mt-3 space-y-0.5 border-t border-white/30 pt-3 text-sm">

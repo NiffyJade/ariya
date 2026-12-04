@@ -1,7 +1,7 @@
 // One definition shared by the server and the gate device (see offline-roster.ts)
 export { extractLookup } from "./offline-roster";
 export type { CheckinResult } from "./offline-roster";
-import type { CheckinResult } from "./offline-roster";
+import type { CheckinResult, Seat } from "./offline-roster";
 
 // Shape returned by the check_in / gate_check_in SQL functions
 type CheckinRow = {
@@ -13,6 +13,7 @@ type CheckinRow = {
   code: string;
   guest: { name: string; phone: string };
   answers: Record<string, string> | null;
+  seat?: Seat | null;
 };
 
 export function toCheckinResult(data: unknown, opts: { maskPhone?: boolean } = {}): CheckinResult {
@@ -26,6 +27,7 @@ export function toCheckinResult(data: unknown, opts: { maskPhone?: boolean } = {
     code: r.code,
     guest: { name: r.guest.name, phone: opts.maskPhone ? maskPhone(r.guest.phone) : r.guest.phone },
     answers: r.answers ?? {},
+    seat: r.seat ?? null,
   };
 }
 

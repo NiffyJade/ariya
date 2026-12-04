@@ -1380,6 +1380,135 @@ await test("message blasts can target one ceremony's guests, and who has or hasn
   assert((await count({ ceremony_id: trad, status: "not_checked_in" })) === 1, "trad: Obi hasn't arrived");
 });
 
+// --- Seating ----------------------------------------------------------------------
+let stEvent, stType, stT1, stT2, stRegs = {}, stCodes = {};
+const seatPlan = async (table) => (await db.query(`select a.seat_no, r.full_name from public.seat_assignments a join public.registrations r on r.id = a.registration_id where a.table_id = $1 order by a.seat_no`, [table])).rows.map((x) => `${x.seat_no}:${x.full_name}`).join(",");
+
+await test("seating: owners add tables and seat confirmed guests; seats fill from the lowest; staff read only", async () => {
+  await db.exec("reset role");
+  stEvent = (await one(`insert into public.events (org_id, slug, title, starts_at, status) values ($1, 'seated-dinner-st44', 'Seated Dinner', now() + interval '15 days', 'published') returning id`, [org.id])).id;
+  stType = (await one(`insert into public.ticket_types (event_id, name) values ($1, 'Guest') returning id`, [stEvent])).id;
+  let n = 0;
+  for (const name of ["Ann", "Ben", "Cal", "Dee", "Eve"]) {
+    const r = (await one(`select public.create_registration($1, $2, $3, $4, '', '{}', 0, 0) as r`, [stEvent, stType, name, `+23480444000${n++}0`])).r;
+    stRegs[name] = r.registration_id;
+    stCodes[name] = (await one(`select code from public.tickets where registration_id = $1`, [r.registration_id])).code;
+  }
+  await asUser(owner);
+  stT1 = (await one(`insert into public.seating_tables (event_id, name, seats, sort) values ($1, 'Table 1', 3, 1) returning id`, [stEvent])).id;
+  stT2 = (await one(`insert into public.seating_tables (event_id, name, seats, sort) values ($1, 'Table 2', 2, 2) returning id`, [stEvent])).id;
+  await expectError(`insert into public.seating_tables (event_id, name, seats) values ($1, 'table 1', 4)`, [stEvent], "duplicate key");
+  await expectError(`insert into public.seating_tables (event_id, name, seats) values ($1, 'Huge', 51)`, [stEvent], "check constraint");
+  const seated = (await one(`select public.seat_guests($1, $2) as n`, [stT1, [stRegs.Ann, stRegs.Ben]])).n;
+  assert(seated === 2 && (await seatPlan(stT1)) === "1:Ann,2:Ben", await seatPlan(stT1));
+  await asUser(staff);
+  assert((await db.query(`select 1 from public.seating_tables where event_id = $1`, [stEvent])).rows.length === 2, "staff can't see tables");
+  assert((await db.query(`select 1 from public.seat_assignments where table_id = $1`, [stT1])).rows.length === 2, "staff can't see seats");
+  await expectError(`select public.seat_guests($1, $2)`, [stT1, [stRegs.Cal]], "FORBIDDEN");
+  await expectError(`insert into public.seating_tables (event_id, name, seats) values ($1, 'Staff table', 4)`, [stEvent], "row-level security");
+  await db.exec("reset role");
+  await asUser(owner);
+  await expectError(`insert into public.seat_assignments (table_id, seat_no, registration_id) values ($1, 3, $2)`, [stT1, stRegs.Cal], "row-level security");
+  await db.exec("reset role");
+  await asUser(stranger);
+  await expectError(`select public.seat_guests($1, $2)`, [stT1, [stRegs.Cal]], "FORBIDDEN");
+  assert((await db.query(`select 1 from public.seating_tables where event_id = $1`, [stEvent])).rows.length === 0, "a stranger can read tables");
+  await db.exec("reset role");
+  await db.exec("set role anon");
+  assert((await db.query(`select 1 from public.seating_tables`)).rows.length === 0, "anon can read tables");
+  await expectError(`select public.auto_seat($1)`, [stEvent], "permission denied");
+});
+
+await test("seating: a full table is all-or-nothing; moving and swapping seats work; other events' guests are refused", async () => {
+  await db.exec("reset role");
+  await asUser(owner);
+  await expectError(`select public.seat_guests($1, $2)`, [stT1, [stRegs.Cal, stRegs.Dee]], "TABLE_FULL");
+  assert((await seatPlan(stT1)) === "1:Ann,2:Ben", `a failed batch left someone seated: ${await seatPlan(stT1)}`);
+  await db.query(`select public.seat_guests($1, $2)`, [stT2, [stRegs.Ben]]);
+  assert((await seatPlan(stT1)) === "1:Ann" && (await seatPlan(stT2)) === "1:Ben", "moving a guest left their old seat");
+  await db.query(`select public.seat_guests($1, $2)`, [stT2, [stRegs.Cal]]);
+  await db.query(`select public.set_seat($1, $2, 2)`, [stT2, stRegs.Ben]);
+  assert((await seatPlan(stT2)) === "1:Cal,2:Ben", `swap: ${await seatPlan(stT2)}`);
+  await expectError(`select public.set_seat($1, $2, 3)`, [stT2, stRegs.Ben], "SEAT_INVALID");
+  await expectError(`select public.set_seat($1, $2, 1)`, [stT2, stRegs.Ann], "GUEST_INVALID");
+  await expectError(`update public.seating_tables set seats = 1 where id = $1`, [stT2], "SEATS_IN_USE");
+  await expectError(`select public.seat_guests($1, $2)`, [stT1, [cerAda]], "GUEST_INVALID");
+  await db.query(`select public.unseat_guest($1, $2)`, [stT2, stRegs.Cal]);
+  assert((await seatPlan(stT2)) === "2:Ben", "unseat");
+});
+
+await test("seating: the gate and the offline list show the table and seat", async () => {
+  await db.exec("reset role");
+  await asUser(staff);
+  const scan = (await one(`select public.check_in($1, $2) as r`, [stEvent, stCodes.Ben])).r;
+  assert(scan.ok && scan.seat?.table === "Table 2" && scan.seat?.seat === 2, JSON.stringify(scan.seat));
+  const list = (await one(`select public.event_roster($1) as r`, [stEvent])).r;
+  const ann = list.find((g) => g.name === "Ann"), dee = list.find((g) => g.name === "Dee");
+  assert(ann.seat?.table === "Table 1" && ann.seat?.seat === 1 && dee.seat === null, JSON.stringify([ann.seat, dee.seat]));
+});
+
+await test("seating: auto-seat keeps parties together, splits only when it must, and reports who is left", async () => {
+  await db.exec("reset role");
+  const ev = (await one(`insert into public.events (org_id, slug, title, starts_at, status, invite_only) values ($1, 'party-seating-ps55', 'Party Seating', now() + interval '15 days', 'published', true) returning id`, [org.id])).id;
+  const tt = (await one(`insert into public.ticket_types (event_id, name) values ($1, 'Guest') returning id`, [ev])).id;
+  let n = 0;
+  const party = async (label, size) => {
+    const inv = await one(`insert into public.invitations (event_id, name, seats) values ($1, $2, $3) returning id, token`, [ev, label, size]);
+    for (let i = 1; i <= size; i++) await db.query(`select public.create_registration($1, $2, $3, $4, '', '{}', 0, 0, $5)`, [ev, tt, `${label}${i}`, `+23480555${String(1000 + n++)}`, inv.token]);
+  };
+  await party("Solo", 1);
+  await party("Duo", 2);
+  await party("Trio", 3);
+  await asUser(owner);
+  const a = (await one(`insert into public.seating_tables (event_id, name, seats, sort) values ($1, 'A', 3, 1) returning id`, [ev])).id;
+  const b = (await one(`insert into public.seating_tables (event_id, name, seats, sort) values ($1, 'B', 2, 2) returning id`, [ev])).id;
+  const first = (await one(`select public.auto_seat($1) as r`, [ev])).r;
+  assert(first.seated === 5 && first.left === 1, JSON.stringify(first));
+  assert((await seatPlan(a)) === "1:Trio1,2:Trio2,3:Trio3", `A: ${await seatPlan(a)}`);
+  assert((await seatPlan(b)) === "1:Duo1,2:Duo2", `B: ${await seatPlan(b)}`);
+  await db.query(`insert into public.seating_tables (event_id, name, seats, sort) values ($1, 'C', 4, 3)`, [ev]);
+  const second = (await one(`select public.auto_seat($1) as r`, [ev])).r;
+  assert(second.seated === 1 && second.left === 0, JSON.stringify(second));
+  await db.exec("reset role");
+  await party("Big", 5);
+  await asUser(owner);
+  const third = (await one(`select public.auto_seat($1) as r`, [ev])).r;
+  assert(third.seated === 3 && third.left === 2, `a party too big for any table should be split: ${JSON.stringify(third)}`);
+});
+
+await test("seating per ceremony: only guests attending it, one seat each per ceremony, and tables follow their ceremony", async () => {
+  await db.exec("reset role");
+  const ev = (await one(`insert into public.events (org_id, slug, title, starts_at, status) values ($1, 'two-hall-wedding-th66', 'Two Halls', now() + interval '15 days', 'published') returning id`, [org.id])).id;
+  const tt = (await one(`insert into public.ticket_types (event_id, name) values ($1, 'Guest') returning id`, [ev])).id;
+  const reg = (await one(`select public.create_registration($1, $2, 'Gina', '+2348066600001', '', '{}', 0, 0) as r`, [ev, tt])).r.registration_id;
+  await asUser(owner);
+  // A plan made before the event had ceremonies
+  const old = (await one(`insert into public.seating_tables (event_id, name, seats) values ($1, 'Family', 4) returning id`, [ev])).id;
+  await db.query(`select public.seat_guests($1, $2)`, [old, [reg]]);
+  const x = (await one(`insert into public.event_ceremonies (event_id, name, starts_at) values ($1, 'Trad', now() + interval '14 days') returning id`, [ev])).id;
+  const y = (await one(`insert into public.event_ceremonies (event_id, name, starts_at) values ($1, 'Reception', now() + interval '15 days') returning id`, [ev])).id;
+  const code = (await one(`select code from public.tickets where registration_id = $1`, [reg])).code;
+  const before = (await one(`select public.check_in($1, $2, $3) as r`, [ev, code, x])).r;
+  assert(before.seat?.table === "Family", `the whole-event plan should still show: ${JSON.stringify(before.seat)}`);
+  const hall = (await one(`insert into public.seating_tables (event_id, ceremony_id, name, seats) values ($1, $2, 'Gold 1', 8) returning id`, [ev, y])).id;
+  await db.query(`select public.seat_guests($1, $2)`, [hall, [reg]]);
+  assert((await one(`select count(*)::int n from public.seat_assignments where registration_id = $1`, [reg])).n === 2, "one seat per ceremony");
+  const atRecep = (await one(`select public.check_in($1, $2, $3) as r`, [ev, code, y])).r;
+  assert(atRecep.seat?.table === "Gold 1", `reception seat: ${JSON.stringify(atRecep.seat)}`);
+  await db.query(`update public.seating_tables set ceremony_id = $2 where id = $1`, [old, x]);
+  assert((await one(`select ceremony_id from public.seat_assignments where table_id = $1`, [old])).ceremony_id === x, "seats didn't follow the moved table");
+  const solo = (await one(`insert into public.event_ceremonies (event_id, name, starts_at) values ($1, 'Afterparty', now() + interval '16 days') returning id`, [ev])).id;
+  await db.exec("reset role");
+  await db.query(`delete from public.registration_ceremonies where registration_id = $1 and ceremony_id = $2`, [reg, solo]);
+  await asUser(owner);
+  const ap = (await one(`insert into public.seating_tables (event_id, ceremony_id, name, seats) values ($1, $2, 'Lounge', 4) returning id`, [ev, solo])).id;
+  await expectError(`select public.seat_guests($1, $2)`, [ap, [reg]], "GUEST_INVALID");
+  await expectError(`insert into public.seating_tables (event_id, ceremony_id, name, seats) values ($1, $2, 'Wrong', 4)`, [stEvent, y], "CEREMONY_INVALID");
+  await db.query(`delete from public.event_ceremonies where id = $1`, [y]);
+  await db.exec("reset role");
+  assert((await one(`select count(*)::int n from public.seating_tables where id = $1`, [hall])).n === 0, "removing a ceremony should remove its tables");
+});
+
 await test("an organizer who checked in guests, sent a blast and requested a payout can be deleted", async () => {
   await db.exec("reset role");
   // owner has checked a guest in, created a blast, and requested a payout in the tests above

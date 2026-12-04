@@ -38,7 +38,7 @@ export function DashTabBar({ items }: { items: NavItem[] }) {
   if (items.length < 2) return null;
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden print:hidden"
       aria-label="Main"
     >
       <ul className="mx-auto flex max-w-md">

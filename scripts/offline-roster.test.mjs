@@ -194,5 +194,14 @@ test("a fresh list doesn't undo an override that hasn't synced yet", () => {
   assert(bola.checked_in_at === NOW && bola.allowed === true, JSON.stringify(bola));
 });
 
+test("a seat on the downloaded list is shown when checking in offline", () => {
+  const state = fresh();
+  state.roster[0].seat = { table: "Table 4", seat: 7 };
+  const seated = checkInLocally(state, "ARY-AAAAAA", NOW).result;
+  assert(seated?.ok && seated.seat?.table === "Table 4" && seated.seat.seat === 7, JSON.stringify(seated));
+  const unseated = checkInLocally(state, "ARY-BBBBBB", NOW).result;
+  assert(unseated?.ok && unseated.seat === null, JSON.stringify(unseated));
+});
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 process.exit(failures.length ? 1 : 0);

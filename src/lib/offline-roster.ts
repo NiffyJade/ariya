@@ -1,6 +1,9 @@
 // Offline check-in logic that runs on the gate device. Pure functions over a plain state object, so
 // it can be tested without a browser (scripts: npm run test:offline) and has no imports on purpose.
 
+// Where a guest sits, when the host has made a seating plan
+export type Seat = { table: string; seat: number };
+
 export type RosterEntry = {
   code: string;
   token: string;
@@ -12,6 +15,7 @@ export type RosterEntry = {
   // Multi-part events: whether the guest chose the ceremony this list is for, and which they did choose
   allowed?: boolean;
   ceremonies?: string[];
+  seat?: Seat | null;
 };
 
 // One scan waiting to be sent. `lookup` is always the ticket token (unambiguous).
@@ -21,7 +25,7 @@ export type QueueItem = { lookup: string; at: string; code: string; name: string
 export type OfflineState = { roster: RosterEntry[]; rosterAt: string | null; queue: QueueItem[] };
 
 export type CheckinResult =
-  | { ok: true; alreadyCheckedIn: boolean; checkedInAt: string; code: string; guest: { name: string; phone: string }; answers: Record<string, string>; onDevice?: boolean }
+  | { ok: true; alreadyCheckedIn: boolean; checkedInAt: string; code: string; guest: { name: string; phone: string }; answers: Record<string, string>; seat?: Seat | null; onDevice?: boolean }
   | { ok: false; reason: "NOT_FOUND" | "FORBIDDEN" | "ERROR" | "NOT_ON_DEVICE" }
   // Multi-part events: a real ticket, but the guest didn't choose the ceremony this gate is scanning for
   | { ok: false; reason: "WRONG_CEREMONY"; code: string; guest: { name: string }; ceremonies: string[] };
@@ -58,6 +62,7 @@ const toOk = (e: RosterEntry, at: string, already: boolean): CheckinResult => ({
   code: e.code,
   guest: { name: e.name, phone: e.phone },
   answers: e.answers ?? {},
+  seat: e.seat ?? null,
   onDevice: true,
 });
 

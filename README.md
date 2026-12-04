@@ -57,6 +57,13 @@ Next.js 16 on Vercel · Supabase (Postgres, Auth) · Flutterwave · n8n (email v
 - **Blasts by ceremony:** Messages → Ceremony narrows the audience to guests coming to one ceremony; "checked in" and "not checked in" then mean at that ceremony.
 - **Let in anyway:** the "Not for this ceremony" card has a button that checks the guest in regardless. It works offline too: a ceremony's device list now carries every guest, marked with whether they chose it, and the override is queued with `force`. The guest is added to the ceremony and the check-in is recorded as an override (shown as "N let in anyway" on the event page).
 
+## Seating
+
+- **Seating** (Event → Seating; migration `0015_seating.sql`): owners and admins add tables (one with its own name, or "Table" × N, up to 300 tables of up to 50 seats) and seat confirmed guests by ticking them and choosing a table, or with **Seat everyone automatically**, which keeps an invited guest and their plus-ones together (their current table first, then the first that fits the whole party; split only when none can). Each guest's seat number can be changed (picking a taken seat swaps the two). Staff can view the plan.
+- Multi-part events plan **each ceremony separately**; only guests attending it can be seated, one seat each per ceremony. A plan made before the event had ceremonies keeps showing wherever a ceremony has none, until moved to one.
+- Guests see **table and seat on their ticket**; the gate shows it on every scan, online and offline (it travels with the device's guest list). **Print seating chart** gives every table plus an A to Z "find your seat" list; the guest CSV gains a Seating column.
+- Seats are only ever written by `seat_guests`, `set_seat`, `unseat_guest` and `auto_seat`; the database refuses double-booked seats, unpaid or non-attending guests, and shrinking a table under someone's seat.
+
 ## Privacy
 
 - `/privacy` sets out what Ariya holds for hosts and guests, why, which providers handle it, cookies, retention and rights under the Nigeria Data Protection Act 2023. Set `NEXT_PUBLIC_PRIVACY_EMAIL` to the address that takes privacy requests; until then the page says the address is coming.

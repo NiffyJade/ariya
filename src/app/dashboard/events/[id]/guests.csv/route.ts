@@ -14,6 +14,7 @@ type Row = {
   ticket_types: { name: string } | null;
   tickets: { code: string; checked_in_at: string | null } | null;
   registration_ceremonies: { event_ceremonies: { name: string; starts_at: string } | null }[];
+  seat_assignments: { seat_no: number; seating_tables: { name: string; event_ceremonies: { name: string } | null } | null }[];
 };
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -33,7 +34,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
 
   const { data } = await supabase
     .from("registrations")
-    .select("full_name, phone, email, status, amount_kobo, answers, created_at, ticket_types(name), tickets(code, checked_in_at), registration_ceremonies(event_ceremonies(name, starts_at))")
+    .select("full_name, phone, email, status, amount_kobo, answers, created_at, ticket_types(name), tickets(code, checked_in_at), registration_ceremonies(event_ceremonies(name, starts_at)), seat_assignments(seat_no, seating_tables(name, event_ceremonies(name)))")
     .eq("event_id", id)
     .order("created_at");
   const rows = (data ?? []) as unknown as Row[];
@@ -47,7 +48,14 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
       .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
       .map((c) => c.name)
       .join("; ");
-  const header = ["Name", "Phone", "Email", "Ticket", ...(hasCeremonies ? ["Ceremonies"] : []), "Code", "Status", "Amount (NGN)", "Checked in", "Registered", ...questionLabels];
+  const hasSeating = rows.some((r) => r.seat_assignments?.length);
+  const seatingOf = (r: Row) =>
+    (r.seat_assignments ?? [])
+      .filter((a) => a.seating_tables)
+      .map((a) => `${a.seating_tables!.event_ceremonies ? `${a.seating_tables!.event_ceremonies.name}: ` : ""}${a.seating_tables!.name}, seat ${a.seat_no}`)
+      .sort()
+      .join("; ");
+  const header = ["Name", "Phone", "Email", "Ticket", ...(hasCeremonies ? ["Ceremonies"] : []), ...(hasSeating ? ["Seating"] : []), "Code", "Status", "Amount (NGN)", "Checked in", "Registered", ...questionLabels];
   const lines = rows.map((r) =>
     [
       cell(r.full_name),
@@ -55,6 +63,7 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
       cell(r.email),
       cell(r.ticket_types?.name),
       ...(hasCeremonies ? [cell(ceremoniesOf(r))] : []),
+      ...(hasSeating ? [cell(seatingOf(r))] : []),
       cell(r.tickets?.code),
       cell(r.status),
       cell((r.amount_kobo / 100).toFixed(2)),

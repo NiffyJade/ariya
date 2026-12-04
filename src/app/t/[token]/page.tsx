@@ -57,6 +57,14 @@ export default async function TicketPage({
     .map((c) => c.event_ceremonies)
     .filter((c): c is Ceremony => !!c)
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  // Table and seat, per ceremony; a plan for the whole event applies wherever a ceremony has none
+  const { data: seatRows } = await admin.from("seat_assignments").select("ceremony_id, seat_no, seating_tables(name)").eq("registration_id", reg.id);
+  const seats = (seatRows ?? []) as unknown as { ceremony_id: string | null; seat_no: number; seating_tables: { name: string } | null }[];
+  const seatFor = (ceremonyId: string | null) => {
+    const s = seats.find((x) => x.ceremony_id === ceremonyId) ?? seats.find((x) => x.ceremony_id === null);
+    return s?.seating_tables ? { table: s.seating_tables.name, seat: s.seat_no } : null;
+  };
+  const eventSeat = ceremonies.length ? null : seatFor(null);
 
   return (
     <main className="mx-auto max-w-sm px-4 py-8">
@@ -81,6 +89,7 @@ export default async function TicketPage({
                   <p className="text-sm font-semibold text-champagne">{c.name}</p>
                   <p className="text-sm text-paper/80">{ceremonyTime(c)}</p>
                   {ceremonyPlace(c) && <p className="text-sm text-paper/60">{ceremonyPlace(c)}</p>}
+                  {seatFor(c.id) && <p className="mt-1 text-sm font-semibold text-paper">{seatFor(c.id)!.table} · Seat {seatFor(c.id)!.seat}</p>}
                 </li>
               ))}
             </ul>
@@ -104,6 +113,11 @@ export default async function TicketPage({
             )}
             <p className="mt-4 font-mono text-xl font-bold tracking-[0.18em]">{ticket.code}</p>
             <p className="text-sm text-muted">Show this at the gate. The code works if your phone can&apos;t scan.</p>
+            {eventSeat && !cancelled && (
+              <p className="mt-5 rounded-2xl bg-brand-soft px-4 py-3 text-lg font-bold text-brand-dark" data-testid="seat">
+                {eventSeat.table} · Seat {eventSeat.seat}
+              </p>
+            )}
             <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-dashed border-ink/15 pt-5 text-left text-sm">
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">Guest</dt>
